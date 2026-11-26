@@ -767,7 +767,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
 
         <div id="topbar">
             <div id="topbar-left">
-                <div id="linesInfo">Zeilen: <span id="linesDone">0</span> von <span id="totalLines">0</span></div>
+                <div id="linesInfo" title="Zeile, in der du gerade schreibst – in Klammern: bereits geschriebene Zeilen">Zeile: <span id="currentLine">–</span> von <span id="totalLines">0</span> <span style="font-size:0.85em;opacity:0.8;">(geschrieben: <span id="linesDone">0</span>)</span></div>
                 <div class="progress-bar-container">
                     <div class="progress-bar-fill" id="progressBarFill" style="width: 0%;"></div>
                 </div>
@@ -1125,6 +1125,7 @@ const summaryDiv     = document.getElementById('summary');
 const encodingSel    = document.getElementById('encoding');
 const linesDoneSpan  = document.getElementById('linesDone');
 const totalLinesSpan = document.getElementById('totalLines');
+const currentLineSpan = document.getElementById('currentLine');
 const progressDiv    = document.getElementById('progress');
 const progressList   = document.getElementById('progressList');
 const progressBarFill = document.getElementById('progressBarFill');
@@ -2430,6 +2431,7 @@ textViewBtn.classList.add('hidden');
 textViewSection.classList.add('hidden');
 
     attempts=[];linesDoneSpan.textContent='0';
+    if (currentLineSpan) currentLineSpan.textContent='–';
     if (typeof resetRunKeyStats === 'function') resetRunKeyStats();
     progressList.innerHTML='';
 
@@ -2456,6 +2458,7 @@ textViewSection.classList.add('hidden');
 function showNextWord(){
     if(!wordList.length) return;
     currentWord = wordList[currentIndex % wordList.length];
+    if (currentLineSpan) currentLineSpan.textContent = (currentIndex % wordList.length) + 1;
     wordDiv.textContent=currentWord;
     inputField.value=startedInput;
     inputField.disabled=false;
@@ -3200,13 +3203,38 @@ function saveTotalKeyStats(){
     clearTimeout(keyStatsSaveTimer);
     keyStatsSaveTimer = setTimeout(() => store.set(KEYSTATS_STORE, JSON.stringify(totalKeyStats)), 1500);
 }
-function resetRunKeyStats(){ runKeyStats = {}; }
+// v34: offene (noch nicht verbesserte) Fehler je Zeile: { lineIndex: [{pos, typed, key}] }
+let pendingErrors = {};
+function resetRunKeyStats(){ runKeyStats = {}; pendingErrors = {}; }
 
 function countKey(stats, ch, wrong){
-    const e = stats[ch] || (stats[ch] = { h: 0, e: 0 });
+    const e = stats[ch] || (stats[ch] = { h: 0, e: 0, c: 0 });
     e.h++;
     if (wrong) e.e++;
 }
+function countCorrected(stats, ch){
+    const e = stats[ch];
+    if (e && (e.c || 0) < e.e) e.c = (e.c || 0) + 1;
+}
+// Nach jeder Eingabe: Ist ein falsch getipptes Zeichen nicht mehr an seiner Stelle,
+// wurde es gelöscht bzw. überschrieben → Fehler gilt als verbessert.
+inputField.addEventListener('input', () => {
+    if (!gameActive || toggleLN.checked) return;
+    const list = pendingErrors[currentIndex];
+    if (!list || !list.length) return;
+    const val = inputField.value;
+    let changed = false;
+    for (let i = list.length - 1; i >= 0; i--) {
+        const p = list[i];
+        if (val[p.pos] !== p.typed) {
+            countCorrected(runKeyStats, p.key);
+            countCorrected(totalKeyStats, p.key);
+            list.splice(i, 1);
+            changed = true;
+        }
+    }
+    if (changed) saveTotalKeyStats();
+});
 
 inputField.addEventListener('beforeinput', (e) => {
     if (!gameActive || toggleLN.checked) return;
@@ -3218,6 +3246,10 @@ inputField.addEventListener('beforeinput', (e) => {
     const wrong = typed !== expected;
     countKey(runKeyStats, expected, wrong);
     countKey(totalKeyStats, expected, wrong);
+    if (wrong) {
+        (pendingErrors[currentIndex] || (pendingErrors[currentIndex] = []))
+            .push({ pos: inputField.value.length, typed, key: expected });
+    }
     saveTotalKeyStats();
 });
 
@@ -3225,7 +3257,7 @@ inputField.addEventListener('beforeinput', (e) => {
 function weakKeys(stats, minHits = 3, max = 8){
     return Object.entries(stats)
         .filter(([, v]) => v.e > 0 && v.h >= minHits)
-        .map(([k, v]) => ({ key: k, hits: v.h, errors: v.e, rate: v.e / v.h, score: v.e / (v.h + 3) }))
+        .map(([k, v]) => ({ key: k, hits: v.h, errors: v.e, corrected: Math.min(v.c || 0, v.e), rate: v.e / v.h, score: v.e / (v.h + 3) }))
         .sort((a, b) => b.score - a.score || b.errors - a.errors)
         .slice(0, max);
 }
@@ -3239,10 +3271,13 @@ function keyStatsTableHTML(list){
         const w = Math.max(4, Math.round(80 * x.rate / (maxRate || 1)));
         return `<tr><td><span class="keystats-key">${escHtml(x.key)}</span></td>
             <td>${x.errors} von ${x.hits}</td>
+            <td style="color:#1e8449;">${x.corrected}</td>
+            <td style="color:#c0392b;font-weight:${x.errors - x.corrected ? 700 : 400};">${x.errors - x.corrected}</td>
             <td><span class="keystats-bar" style="width:${w}px"></span> ${formatNumberComma(x.rate * 100, 0)} %</td>
             <td>${escHtml(finger)}</td></tr>`;
     }).join('');
-    return `<table class="keystats-table"><tr><th>Taste</th><th>Fehler</th><th>Fehlerquote</th><th>Finger</th></tr>${rows}</table>`;
+    return `<table class="keystats-table"><tr><th>Taste</th><th>Fehler</th><th title="Falsch getippt, aber sofort gelöscht bzw. verbessert">✔ verbessert</th><th title="Falsch getippt und so stehen gelassen">✘ stehen gelassen</th><th>Fehlerquote</th><th>Finger</th></tr>${rows}</table>
+        <p style="margin:6px 0 0 0;font-size:0.85rem;opacity:0.85;">Gezählt wird jeder falsche Tastendruck – auch wenn du ihn danach verbessert hast.</p>`;
 }
 
 // Nach jeder Auswertung (nicht beim Leistungsnachweis): Statistik dieses Durchgangs
