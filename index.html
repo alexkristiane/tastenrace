@@ -200,20 +200,28 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
         transition: background 0.3s;
     }
     #interactive-keyboard.hidden{display:none !important;}
-    .kb-row{display:flex;gap:4px;margin-bottom:4px;justify-content:flex-start;}
+    /* Tastenraster wie auf einer echten Tastatur: 1 Einheit = Taste + Abstand */
+    #interactive-keyboard{--kbu:36px;--kbg:4px;}
+    .kb-row{display:flex;gap:var(--kbg);margin-bottom:4px;justify-content:flex-start;}
     .kb-key{
         background: var(--kb-key-bg);
         color: var(--kb-key-text);
         border:1px solid var(--kb-key-border);
         border-bottom:3px solid #222;
-        border-radius:5px;min-width:32px;height:32px;display:flex;align-items:center;
+        border-radius:5px;width:calc(var(--kbu) - var(--kbg));min-width:0;flex:none;height:32px;display:flex;align-items:center;
         justify-content:center;font-family:Arial,Helvetica,sans-serif;font-size:0.72em;
         font-weight:600;cursor:default;transition:background 0.08s,color 0.08s,transform 0.06s;
         padding:0 4px;box-sizing:border-box;position:relative;line-height:1.1;text-align:center;
     }
-    .kb-key.wide-15{min-width:48px;}.kb-key.wide-2{min-width:64px;}
-    .kb-key.wide-25{min-width:80px;}.kb-key.wide-3{min-width:96px;}
-    .kb-key.space{min-width:220px;}
+    /* Breiten in Tasteneinheiten (ISO-Tastatur): Tab 1,5 · Feststell 1,75 · Umschalt links 1,25 */
+    .kb-key.wide-125{width:calc(var(--kbu)*1.25 - var(--kbg));}
+    .kb-key.wide-15{width:calc(var(--kbu)*1.5 - var(--kbg));}
+    .kb-key.wide-175{width:calc(var(--kbu)*1.75 - var(--kbg));}
+    .kb-key.wide-2{width:calc(var(--kbu)*2 - var(--kbg));}
+    .kb-key.wide-25{width:calc(var(--kbu)*2.5 - var(--kbg));}
+    .kb-key.wide-275{width:calc(var(--kbu)*2.75 - var(--kbg));}
+    .kb-key.wide-3{width:calc(var(--kbu)*3 - var(--kbg));}
+    .kb-key.space{width:calc(var(--kbu)*6 - var(--kbg));}
     .kb-key.active{
         background:#e67e22 !important;color:#fff !important;border-color:#d35400 !important;
         transform:translateY(2px);box-shadow:0 1px 2px rgba(0,0,0,.4);
@@ -607,17 +615,12 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
             overflow-x: auto;
             padding: 8px 6px;
         }
+        #interactive-keyboard { --kbu: 31px; }
         .kb-key {
-            min-width: 27px;
             height: 29px;
             font-size: 0.68em;
             padding: 0 2px;
         }
-        .kb-key.wide-15 { min-width: 40px; }
-        .kb-key.wide-2 { min-width: 52px; }
-        .kb-key.wide-25 { min-width: 64px; }
-        .kb-key.wide-3 { min-width: 76px; }
-        .kb-key.space { min-width: 160px; }
     }
 
     /* ===================== DRUCK-LAYOUT ===================== */
@@ -813,7 +816,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
                         <div class="kb-key wide-15"        data-code="Enter">↵</div>
                     </div>
                     <div class="kb-row">
-                        <div class="kb-key wide-2"         data-code="CapsLock">⇪ Caps</div>
+                        <div class="kb-key wide-175"       data-code="CapsLock">⇪ Caps</div>
                         <div class="kb-key" data-key="a"  data-code="KeyA">A</div>
                         <div class="kb-key" data-key="s"  data-code="KeyS">S</div>
                         <div class="kb-key" data-key="d"  data-code="KeyD">D</div>
@@ -828,7 +831,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
                         <div class="kb-key" data-key="#"  data-code="Backslash">#<span class="kb-sub">'</span></div>
                     </div>
                     <div class="kb-row">
-                        <div class="kb-key wide-25"        data-code="ShiftLeft"  id="kb-shift-left">⇧ Shift</div>
+                        <div class="kb-key wide-125"       data-code="ShiftLeft"  id="kb-shift-left" title="Shift">⇧</div>
                         <div class="kb-key" data-key="<"  data-code="IntlBackslash">&lt;<span class="kb-sub">&gt;</span></div>
                         <div class="kb-key" data-key="y" data-code="KeyZ">Y</div>
 
@@ -841,7 +844,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
                         <div class="kb-key" data-key=","  data-code="Comma">,<span class="kb-sub">;</span></div>
                         <div class="kb-key" data-key="."  data-code="Period">.<span class="kb-sub">:</span></div>
                         <div class="kb-key" data-key="-"  data-code="Slash">-<span class="kb-sub">_</span></div>
-                        <div class="kb-key wide-25"        data-code="ShiftRight" id="kb-shift-right">⇧ Shift</div>
+                        <div class="kb-key wide-275"       data-code="ShiftRight" id="kb-shift-right">⇧ Shift</div>
                     </div>
                     <div class="kb-row" style="justify-content:center;">
                         <div class="kb-key wide-3"  data-code="ControlLeft">Strg</div>
