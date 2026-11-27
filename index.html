@@ -1060,17 +1060,17 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
 </div>
 
 <div id="lnMissingModal" class="modal-overlay">
-  <div class="modal-dialog">
-    <h3>Angaben fehlen</h3>
-    <p style="color:#333;margin:0 0 8px 0;line-height:1.5;">
-      Noch nicht (vollständig) ausgefüllt: <strong id="lnMissingList"></strong>
-    </p>
-    <p style="color:#333;margin:0;line-height:1.5;font-size:0.92em;">
+  <div class="modal-dialog" style="max-width:520px;">
+    <h3 id="lnMissingTitle">Angaben fehlen</h3>
+    <p style="color:#333;margin:0 0 8px 0;line-height:1.5;" id="lnMissingIntro"></p>
+    <ul id="lnMissingList" style="color:#333;margin:0 0 10px 0;padding-left:20px;line-height:1.5;text-align:left;"></ul>
+    <p id="lnMissingPrintHint" style="color:#333;margin:0;line-height:1.5;font-size:0.92em;">
       Du kannst zurückgehen und die Felder ausfüllen (rot markiert)
       oder trotzdem drucken – die fehlenden Angaben bleiben dann als Linie
       frei und können von Hand eingetragen werden.
     </p>
-    <div class="modal-buttons">
+    <div class="modal-buttons" style="flex-wrap:wrap;">
+      <button id="lnMissingFixBtn" style="background:#1e8449;display:none;"></button>
       <button id="lnMissingBackBtn">Zurück zum Ausfüllen</button>
       <button id="lnMissingPrintBtn" style="background:#7f8c8d;">Trotzdem drucken</button>
     </div>
@@ -1878,7 +1878,7 @@ function preparePrintHeader(printType = 'hausaufgabe'){
     const name  = namenfeld.value.trim() || '___________________';
     const heute = new Date().toLocaleDateString('de-DE',{day:'2-digit',month:'2-digit',year:'numeric'});
     const selectedDuration = parseInt(durationInput.value, 10);
-    const isLRS = selectedDuration > 10; // LRS = verlängerte Zeit; bei 0 (keine Zeitmessung) keine Markierung
+    const isLRS = isLN && selectedDuration > 10; // LRS = verlängerte Zeit – nur im Leistungsnachweis, nie bei Hausaufgabe/Schulübung
 
     let klasseText = '';
     if(isLN) {
@@ -1967,6 +1967,7 @@ let timerMode='countdown', startDurationSecs=0, timeLeft=0, elapsedSecs=0;
 let currentIndex=0, currentWord='', startedInput='';
 let gameActive = false;
 let currentSourceName = '';   // Name der Übung bzw. Datei, die abgeschrieben wird
+let currentLessonKey = null;  // integrierte Übung, aus der der Text stammt (null = freier Text/Datei)
 let attemptSeed = '';         // Zufallswert je Schreibdurchgang (für den Prüfcode)
 
 // ─── Prüfcode ────────────────────────────────────────────────────────────────
@@ -2049,6 +2050,7 @@ function handleFileSelection(){
 currentSourceName = file.name;
 
             if (lessonSelect) lessonSelect.value = '';
+            currentLessonKey = null;     // eigener Text: keine Buchstaben-Einschränkung
             // Laufendes Spiel zurücksetzen, damit currentWord und wordList zusammenpassen
             resetGame();
             if(toggleSource.checked) renderSourcePanel(true);
@@ -2478,7 +2480,16 @@ startBtn.addEventListener('click',()=>{
         durationInput.focus(); return;
     }
     // Leistungsnachweis: Name, Klasse und Nummer müssen VOR dem Start eingetragen sein
-    if (toggleLN.checked && !validateLNFields()) return;
+    if (toggleLN.checked && !validateLNFields()) {
+        showLnMissingModal('start').then(r => {
+            if (r === 'fixed') {
+                feedback.textContent = '✔ Name übernommen – jetzt auf „Start“ drücken.';
+                feedback.className = 'correct';
+                startBtn.focus();
+            }
+        });
+        return;
+    }
     clearLnBackup();
     resetGame();
     attemptSeed = newAttemptSeed();
@@ -2763,40 +2774,71 @@ function unlockAfterLN() {
     feedback.textContent = '';
 }
 
+// Prüft den Namen und liefert eine ruhige Erklärung, falls etwas nicht passt (null = in Ordnung)
+function lnNameProblem() {
+    const raw = namenfeld.value.trim();
+    if (!raw) return { text: 'Das Namensfeld ist noch leer. Bitte trage deinen Vor- und Nachnamen ein, getrennt durch ein Leerzeichen – zum Beispiel „Max Mustermann“.' };
+    const words = raw.split(/\s+/).filter(Boolean);
+    if (words.length >= 2) return null;
+    // Typischer Fehler: Vorname.Nachname, Vorname_Nachname, Vorname,Nachname …
+    if (/[._,;\/\\+]/.test(raw)) {
+        const fix = raw.split(/[._,;\/\\+]+/).filter(Boolean)
+            .map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+        const ok = fix.split(' ').length >= 2;
+        return {
+            text: 'Du hast „' + raw + '“ eingetragen. Vor- und Nachname müssen durch ein <b>Leerzeichen</b> getrennt sein – nicht durch einen Punkt, Unterstrich oder ein Komma (das ist keine E-Mail-Adresse und kein Benutzername).' +
+                  (ok ? ' Richtig wäre: „' + fix + '“.' : ''),
+            fix: ok ? fix : null
+        };
+    }
+    return { text: 'Im Namensfeld steht nur ein Wort („' + raw + '“). Bitte Vor- <b>und</b> Nachnamen eintragen, mit einem Leerzeichen dazwischen – zum Beispiel „Max Mustermann“.' };
+}
+
+function lnProblems() {
+    const list = [];
+    if (!lnNummer.value.trim()) list.push({ el: lnNummer, text: 'Bei „Welcher Leistungsnachweis ist es?“ fehlt noch die Nummer (z. B. 1. oder 2.).' });
+    if (!lnKlasse.value.trim()) list.push({ el: lnKlasse, text: 'Das Feld „Klasse“ ist noch leer (z. B. 7a).' });
+    const np = lnNameProblem();
+    if (np) list.push({ el: namenfeld, text: np.text, fix: np.fix });
+    return list;
+}
+
 function validateLNFields() {
-    const name = namenfeld.value.trim();
-    const checks = [
-        { el: lnNummer,  ok: lnNummer.value.trim() !== '',        label: 'Welcher Leistungsnachweis' },
-        { el: lnKlasse,  ok: lnKlasse.value.trim() !== '',        label: 'Klasse' },
-        // mindestens zwei Wörter = Vor- und Nachname (zum Lockern: >= 1)
-        { el: namenfeld, ok: name.split(/\s+/).filter(Boolean).length >= 2, label: 'Vor- und Nachname' }
-    ];
-    checks.forEach(c => { c.el.style.outline = ''; });
-    const missing = checks.filter(c => !c.ok);
-    if (missing.length === 0) {
+    const problems = lnProblems();
+    [lnNummer, lnKlasse, namenfeld].forEach(el => { el.style.outline = ''; });
+    if (problems.length === 0) {
         feedback.textContent = '';
         return true;
     }
-    missing.forEach(c => { c.el.style.outline = '2px solid #c62828'; });
-    feedback.textContent = '⚠️ Bitte zuerst ausfüllen: ' + missing.map(c => c.label).join(', ');
+    problems.forEach(p => { p.el.style.outline = '2px solid #c62828'; });
+    feedback.textContent = '⚠️ Bitte zuerst die rot markierten Felder ausfüllen.';
     feedback.className = 'wrong';
-    missing[0].el.focus();
     return false;
 }
 
-// Dialog, wenn beim Drucken noch Pflichtfelder fehlen (Notausgang, damit nie etwas hängen bleibt)
-function showLnMissingModal() {
+// Erklärender Dialog. mode = 'start' (LN kann nicht starten) oder 'print' (Drucken mit Notausgang)
+function showLnMissingModal(mode = 'print') {
     const modal = document.getElementById('lnMissingModal');
     const list  = document.getElementById('lnMissingList');
     const back  = document.getElementById('lnMissingBackBtn');
     const go    = document.getElementById('lnMissingPrintBtn');
-    const missing = [];
-    if (!lnNummer.value.trim()) missing.push('Welcher Leistungsnachweis');
-    if (!lnKlasse.value.trim()) missing.push('Klasse');
-    if (namenfeld.value.trim().split(/\s+/).filter(Boolean).length < 2) missing.push('Vor- und Nachname');
-    list.textContent = missing.join(', ');
+    const fixB  = document.getElementById('lnMissingFixBtn');
+    const problems = lnProblems();
+    const isStart = mode === 'start';
+    document.getElementById('lnMissingTitle').textContent =
+        isStart ? 'Der Leistungsnachweis kann noch nicht starten' : 'Drucken ist so noch nicht möglich';
+    document.getElementById('lnMissingIntro').textContent =
+        (isStart ? 'Kein Problem – es fehlt nur noch eine Kleinigkeit, bevor es losgeht:'
+                 : 'Kein Problem – bevor gedruckt werden kann, bitte noch Folgendes prüfen:');
+    list.innerHTML = problems.map(p => '<li>' + p.text + '</li>').join('');
+    document.getElementById('lnMissingPrintHint').style.display = isStart ? 'none' : '';
+    go.style.display = isStart ? 'none' : '';
+    back.textContent = isStart ? 'OK, ich trage es ein' : 'Zurück zum Ausfüllen';
+    const fixP = problems.find(p => p.fix);
+    if (fixP) { fixB.textContent = '✔ Namen übernehmen: ' + fixP.fix; fixB.style.display = ''; }
+    else fixB.style.display = 'none';
     // Buttons können durch die LN-Sperre deaktiviert sein – hier immer freigeben
-    back.disabled = false; go.disabled = false;
+    back.disabled = false; go.disabled = false; fixB.disabled = false;
     modal.classList.add('active');
     back.focus();
     return new Promise(resolve => {
@@ -2804,7 +2846,8 @@ function showLnMissingModal() {
             modal.classList.remove('active');
             back.removeEventListener('click', onBack);
             go.removeEventListener('click', onGo);
-            if (!val) {
+            fixB.removeEventListener('click', onFix);
+            if (val !== true) {
                 const first = [lnNummer, lnKlasse, namenfeld].find(el => el.style.outline);
                 if (first) first.focus();
             }
@@ -2812,8 +2855,16 @@ function showLnMissingModal() {
         };
         const onBack = () => done(false);
         const onGo   = () => done(true);
+        const onFix  = () => {
+            namenfeld.value = fixP.fix;
+            namenfeld.dispatchEvent(new Event('input', { bubbles: true }));
+            namenfeld.dispatchEvent(new Event('change', { bubbles: true }));
+            validateLNFields();
+            done(lnProblems().length === 0 ? 'fixed' : false);
+        };
         back.addEventListener('click', onBack);
         go.addEventListener('click', onGo);
+        fixB.addEventListener('click', onFix);
     });
 }
 
@@ -2821,8 +2872,8 @@ function showLnMissingModal() {
 printBtn.addEventListener('click', async () => {
     // 1. Pflichtfelder prüfen, bevor irgendetwas für den Druck vorbereitet wird
     if (toggleLN.checked && !validateLNFields()) {
-        const go = await showLnMissingModal();
-        if (!go) return;               // zurück zum Ausfüllen
+        const go = await showLnMissingModal('print');
+        if (!go) return;               // zurück zum Ausfüllen ('fixed' = Name korrigiert -> drucken)
     }
 
     let printType = 'hausaufgabe';
@@ -3068,6 +3119,7 @@ lessonSelect.options[0].textContent = '-- Integrierte Übung wählen (' + Object
         totalLinesSpan.textContent = wordList.length;
         fileInfo.textContent = `Übung: ${val} (${wordList.length} Zeilen)`;
         currentSourceName = val;
+        currentLessonKey = val;
         resetGame();
         if (toggleSource.checked) renderSourcePanel(true);
     });
@@ -3353,8 +3405,55 @@ function fillLine(parts, maxLen = 58){
     return out;
 }
 
-function buildWeakKeysLesson(keys){
-    keys = keys.filter(k => k && k !== ' ' && fingerPathLookup(k));
+// Echte Wörter (Substantive groß geschrieben) für Übungen, die nur bereits gelernte Tasten nutzen dürfen
+const LEARN_WORDS = "das dass da ja als all fall falls lass fass Kalk Saal Aal Salsa Skala Kaff Öl Ölfass die sie sei seid Seide Seife Leid leise Eis fiel fies Feld Fell elf Elfe Kies Kiel Seil Ideal Idee Allee Kaffee Kiesel Esel Keil Feile Eile diese dieses dies jede jedes alle alles Kessel Fassade lasse Ei Eiseskälte Liese Ella Elli Klasse Lasse Kakadu rufe Ruf Rad Lauf laufe auf aus raus Ruder Frau frei Reise Riese Rasse Kurs Kurse Kleid Kreis Kreide Feuer euer eure leer Leere sauer Sessel Laser Dauer Kauf kaufe rief lief darf dir er der es Keller Lauer Kiefer reife Reifen Ausflug Akku Saft fair Fass Euro Leser lesen Dusche hier Hilfe Haus Hase Hals Held hell gehe Geld Frage Gras Glas Grad gerade Halle sehr fahre Ruhe Regal Lage Sage Fliege Flug Gurke Haare Hafer Hagel Harfe Jagd jage daher Dahlie Geier Geige Garage Erde Herd Herde Heide grell Ufer hauche Feige ach auch euch dich sich ich Dach Fach Fluch flach frisch Fisch Eiche Kirche Sache Rache Lachs Schaf Schal Schuh Schule Schreck Lauch Rauch Drache Fische Suche Esche Hirsch Kirsche Asche Sachse Becher Schlaf Schaufel schief schrecklich Schuhe Schachfigur nicht nichts und ist nun nett ein eine einen einer Tante Tisch Tasse Nest Note Nacht nachts Natur Insel Tier Tiere Garten Stein Stern Kind Kinder Ente Ernte Hand Hund Land Lehrer Lehrerin Fenster Tafel Stift Heft Tinte Sand Kanne Kante Tanne Sonne Stunde Tag Tage acht neun zehn drei Haut Hut Gast Fest Rest Test Text Linie Nadel Nudel Nudeln Gans Hans Anna Lena Tina Nina Lukas Laura Lisa mit mir mich Mutter Vater Maus Mus Milch Mehl Mittag Messer Vase Vers viel vier Vogel Meer Mars Musik Monat Montag immer meist Mann Name Mama Mia Mai Miete Mantel Vertrag Vorhang Viertel bin bist bis Ball Bild Bus Baum Buch Bach Brief Brot Bett Biene Zahn Zeit Zug Zelt Zahl Zimmer Zitrone zwei zwar zu Zebra Butter Birne Besen Bank Brille Bauer Burg Blatt Blume Gabel Pinsel Zucker Zirkus Herz Salz Pilz Kerze Netz Satz Platz wo wer was wie wir Wort Wolke Wolf Wasser Wind Winter Woche Ofen Ohr Oma Opa Onkel Ort oft ohne oder Rose Dose Hose Boot Sofa Wald Welt Wiese Wolle Wurst Wurm Wagen Weg Wetter Hof Honig Löwe Lösung Möwe Torte Tomate Ost West Pause Post Puppe Papier Pferd Pflanze Pilot Pizza Paket Park Quelle Quiz quer Quark Qualle Suppe Lampe Tropfen Kappe Gruppe Treppe Prinz Preis Probe Punkt Bär Käse Mädchen Märchen Äpfel Ärger Tür Tüte Übung über für Mühle Glück grün Hütte Küche Kühe Flügel Brücke Schüler Schülerin Hände Gänse Räder Zähne Füße Bücher müde früh Süden Würfel Gemüse März Yoga Pony Handy Hobby Party Baby Typ Lyrik Gymnastik Ypsilon Hexe Taxi Axt Box Fax Mixer extra Lexikon Boxer Fuß Straße Spaß groß heiß weiß Strauß Gruß Grüße Maß süß Soße Kloß Floß".split(' ');
+// Reihenfolge, in der die Tasten im Lehrgang eingeführt werden
+const LESSON_STEPS = ['asdfjklö', 'ei', 'ru', 'gh', 'c,.', 'UMSCHALT', 'tn', 'vm', 'bz', 'wo', 'qp', 'äü', 'y-', 'x:', 'ß'];
+// Alle Zeichen, die bis zu dieser integrierten Übung bereits gelernt wurden
+function allowedCharsForLesson(key){
+    const lines = BUILTIN_LESSONS[key];
+    if (!lines) return null;
+    const own = new Set(lines.join(''));
+    let step = 0;
+    own.forEach(ch => {
+        const lc = ch.toLowerCase();
+        LESSON_STEPS.forEach((grp, i) => { if (grp !== 'UMSCHALT' && grp.includes(lc)) step = Math.max(step, i); });
+    });
+    const capsStep = LESSON_STEPS.indexOf('UMSCHALT');
+    if (/umschalt/i.test(key)) step = Math.max(step, capsStep);
+    const allowed = new Set(own);
+    allowed.add(' ');
+    for (let i = 0; i <= step; i++) if (LESSON_STEPS[i] !== 'UMSCHALT') [...LESSON_STEPS[i]].forEach(c => allowed.add(c));
+    if (step >= capsStep) [...allowed].forEach(c => { if (/\p{Ll}/u.test(c) && c !== 'ß') allowed.add(c.toUpperCase()); });
+    return allowed;
+}
+// Nur echte Wörter aus den Fließtext-Übungen (keine Griffübungen wie „fjf“ oder „asdf“)
+let proseWordPool = null;
+function getProseWordPool(){
+    if (proseWordPool) return proseWordPool;
+    const set = new Set();
+    Object.keys(BUILTIN_LESSONS).forEach(k => {
+        const n = parseInt(k, 10);
+        const prose = n === 63 || (n >= 72 && n <= 76) || (n >= 119 && n <= 157 && !(n >= 147 && n <= 154));
+        if (!prose) return;
+        BUILTIN_LESSONS[k].forEach(line => line.split(/\s+/).forEach(w => {
+            w = w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, '');
+            if (w.length >= 3 && w.length <= 14 && /^[\p{L}-]+$/u.test(w) && /[aeiouäöüy]/i.test(w)) set.add(w);
+        }));
+    });
+    proseWordPool = [...set];
+    return proseWordPool;
+}
+// Wort passend machen: nur erlaubte Zeichen; Substantive vor der Umschaltung klein schreiben
+function fitWord(w, allowed){
+    const ok = x => [...x].every(c => allowed.has(c));
+    if (ok(w)) return w;
+    const lw = w.toLowerCase();
+    return ok(lw) ? lw : null;
+}
+
+function buildWeakKeysLesson(keys, allowed = null){
+    keys = keys.filter(k => k && k !== ' ' && fingerPathLookup(k) && (!allowed || allowed.has(k)));
     if (!keys.length) return [];
     const lines = [];
     // a) Griffwegübungen je Taste: Grundtaste – Zieltaste – Grundtaste (wie f5f, j8j)
@@ -3371,7 +3470,10 @@ function buildWeakKeysLesson(keys){
         lines.push(fillLine(shuffle(mix))[0]);
     }
     // c) Wörter aus den integrierten Übungen, die die schwachen Tasten enthalten
-    const pool = getWordPool();
+    //    (aus einer integrierten Übung: nur Wörter mit bereits gelernten Buchstaben)
+    const pool = allowed
+        ? [...new Set([...LEARN_WORDS, ...getProseWordPool()].map(w => fitWord(w, allowed)).filter(Boolean))]
+        : getWordPool();
     const words = [];
     keys.forEach(k => {
         const isLetter = /\p{L}/u.test(k);
@@ -3379,6 +3481,8 @@ function buildWeakKeysLesson(keys){
         const matches = pool.filter(w => isLetter && lower ? w.toLowerCase().includes(k) : w.includes(k));
         shuffle(matches).slice(0, Math.ceil(70 / keys.length)).forEach(w => words.push(w));
     });
+    // zu wenige passende Wörter? mit anderen erlaubten Wörtern auffüllen
+    if (allowed && new Set(words).size < 25) shuffle([...pool]).slice(0, 40).forEach(w => words.push(w));
     fillLine(shuffle([...new Set(words)])).slice(0, 9).forEach(l => lines.push(l));
     return lines;
 }
@@ -3386,7 +3490,13 @@ function buildWeakKeysLesson(keys){
 const weakKeysBtn = document.getElementById('weakKeysBtn');
 function startWeakKeysLesson(keys){
     if (gameActive) { feedback.textContent = 'Bitte zuerst die laufende Übung beenden.'; feedback.className = 'wrong'; return; }
-    const lines = buildWeakKeysLesson(keys);
+    const allowed = currentLessonKey ? allowedCharsForLesson(currentLessonKey) : null;
+    const lines = buildWeakKeysLesson(keys, allowed);
+    if (!lines.length && allowed) {
+        feedback.textContent = 'Die auffälligen Tasten kommen in „' + currentLessonKey + '“ noch nicht vor – schreibe zuerst diese Übung.';
+        feedback.className = '';
+        return;
+    }
     if (!lines.length) {
         feedback.textContent = 'Noch zu wenig Daten für eine Übung – schreibe zuerst ein paar Übungen.';
         feedback.className = '';
@@ -3394,7 +3504,8 @@ function startWeakKeysLesson(keys){
     }
     wordList = wrapLines(lines);
     totalLinesSpan.textContent = wordList.length;
-    const name = 'Schwache Tasten: ' + keys.map(k => k === ' ' ? '␣' : k).join(' ');
+    const name = 'Schwache Tasten: ' + keys.filter(k => !allowed || allowed.has(k)).map(k => k === ' ' ? '␣' : k).join(' ') +
+        (allowed ? ' (nur Buchstaben bis ' + currentLessonKey + ')' : '');
     fileInfo.textContent = `Übung: ${name} (${wordList.length} Zeilen)`;
     currentSourceName = name;
     if (typeof lessonSelect !== 'undefined' && lessonSelect) lessonSelect.value = '';
