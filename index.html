@@ -456,6 +456,11 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
     .keystats-summary{margin-top:14px;padding:10px 14px;border:1px solid #e0b4a8;border-radius:8px;background:rgba(231,76,60,0.06);}
     .keystats-summary h3{margin:0 0 6px 0;font-size:1.05rem;}
     /* Spiel „TastenJump“ */
+    header{position:relative;}
+    #figurBild{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);width:104px;height:96px;}
+    #figurBild.hidden, body.mode-ln #figurBild{display:none;}
+    @media (max-width:1150px){#figurBild{position:static;transform:none;flex:none;width:84px;height:80px;}}
+    .bild-schalter{display:flex;flex-wrap:wrap;gap:4px 18px;}
     #playBtn{margin:0 0 0 auto;font-size:1.15rem;font-weight:700;padding:12px 28px;}
     body.mode-ln #playBtn{display:none !important;}
     @media print{#playBtn,#tastenjump{display:none !important;}}
@@ -742,6 +747,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
 
         </select>
     </div>
+    <canvas id="figurBild" class="hidden" role="img" aria-label="Deine Figur aus dem Spiel TastenJump" title="Deine Figur aus TastenJump"></canvas>
 </header>
 
 <div id="main-wrapper">
@@ -927,9 +933,14 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
         <div class="controls">
             <div class="control-start">
                 <button id="startBtn">Start (Strg+S)</button>
+                <div class="bild-schalter">
                 <label for="toggleKeyboard" class="small" id="labelToggleKeyboard">
                     <input type="checkbox" id="toggleKeyboard" checked> Tastatur (Bild) anzeigen
                 </label>
+                <label for="toggleFigur" class="small" id="labelToggleFigur">
+                    <input type="checkbox" id="toggleFigur" checked> Spielfigur anzeigen
+                </label>
+                </div>
                 <label for="toggleInteractive" class="small" id="labelToggleInteractive">
                     <input type="checkbox" id="toggleInteractive"> Interaktive Tastatur anzeigen
                 </label>
@@ -4399,7 +4410,7 @@ function tjOpen(opt) {
     let digits = null, scale = 1, q = 1, layerKey = '', stats = null, task = null, primary = null, ready = 0, sound = false, ac = null, back = 'run', raf = 0, last = 0, acc = 0, checkpoint = null, toastT = 0, closed = false;
 
     // ── Punktekonto: bleibt über alle Level erhalten, 3000 Punkte = ein Teil für die Figur ──
-    const PRICE = 3000;
+    const PRICE = 3000, FAKTOR = 2.5;      // Preis für ein Teil, Punkte je Anschlag
     const bank = () => { save.points = score; store(); };
     function earn(n) { const old = score; score += n; earned += n; if (old < PRICE && score >= PRICE && owned() < 36 && G.mode === 'run') toast(PRICE + ' Punkte: ein Teil wartet!'); }
     const freeIn = w => TJ_SLOTS.filter(([k]) => !save.gear[k].includes(w));
@@ -4500,7 +4511,7 @@ function tjOpen(opt) {
           <div class="row"><button class="go" id="go">Los (Eingabetaste)</button><button class="alt" id="mn">Zur Auswahl</button></div>`, 's', start, 250);
         on('go', start); on('mn', menu);
     }
-    function start() { hide(); G.S.run = true; G.mode = 'run'; clearInp(); toast('Los!'); }
+    function start() { save.played = true; save.letter = G.heroLetter; bank(); hide(); G.S.run = true; G.mode = 'run'; clearInp(); toast('Los!'); }
     function clearInp() { inp.jump = inp.press = inp.duck = false; }
 
     function pause() {
@@ -4585,11 +4596,11 @@ function tjOpen(opt) {
         const res = `<div class="res"><div><b>${T.hit}</b>Anschläge</div><div><b>${apm}</b>Anschläge je Minute</div><div><b>${String(Math.floor(a * 10) / 10).replace('.', ',')} %</b>richtig</div></div>`;
         stats.hit += T.hit; stats.ok += T.ok; stats.secs += T.secs;
         if (pass) {
-            const plus = T.hit * 2 + st * 100; stats.stars.push(st); earn(plus); const heart = S.hearts < 3; if (heart) S.hearts++; hud(); jingle([523, 659, 784, 1047].slice(0, 1 + st));
+            const schreib = Math.round(T.hit * FAKTOR), plus = schreib + st * 100; stats.stars.push(st); earn(plus); const heart = S.hearts < 3; if (heart) S.hearts++; hud(); jingle([523, 659, 784, 1047].slice(0, 1 + st));
             const w = S.L.info.world, perfect = T.ok === T.hit, free = freeIn(w).length, herz = heart ? ' Du bekommst ein Herz zurück.' : '';
             if (perfect && !free) earn(200);
             bank(); hud();
-            const head = `<div class="top2"><h2>Tor ${T.nr + 1} ist offen</h2><div class="stars" role="img" aria-label="${st} von 3 Sternen">${tjStars(st)}</div></div>${res}<p class="pt">+${plus} Punkte: ${T.hit} Anschläge × 2 = ${T.hit * 2}, dazu ${st * 100} für ${st === 1 ? 'den Stern' : 'die Sterne'}</p>`;
+            const head = `<div class="top2"><h2>Tor ${T.nr + 1} ist offen</h2><div class="stars" role="img" aria-label="${st} von 3 Sternen">${tjStars(st)}</div></div>${res}<p class="pt">+${plus} Punkte: ${T.hit} Anschläge × ${String(FAKTOR).replace('.', ',')} = ${schreib}, dazu ${st * 100} für ${st === 1 ? 'den Stern' : 'die Sterne'}</p>`;
             const card = wait => {
                 const kann = free && score >= PRICE;
                 dialog(`${head}<p>${perfect ? `Fehlerfrei! In ${TJ_COLORS[w][0]} hast du schon alle Teile, dafür gibt es 200 Punkte extra.` : st === 3 ? 'Mit 100 % darfst du dir ein Teil für deine Figur aussuchen.' : `Für ${st === 1 ? '2 Sterne brauchst du 95 %' : '3 Sterne brauchst du 98 %'} richtig.`}${herz}</p><p>${konto()}</p>
@@ -4749,10 +4760,36 @@ function tjOpen(opt) {
     applyTexts(); attract(); size(); G.gy = G.H - 112; menu(); raf = requestAnimationFrame(frame);
     return { close, G, get task() { return task; }, intro, typeChar, inp };
 }
-window.TastenJump = { open: tjOpen };
+// Aktuelle Figur in ein Canvas auf der TastenRace-Seite zeichnen; false, solange noch nie gespielt wurde
+function tjFigure(cv) {
+    let s = {}; try { s = JSON.parse(localStorage.getItem(TJ_STORE) || '{}') || {}; } catch (_) { }
+    if (!(s.played || s.points > 0 || s.best > 0 || s.open > 1)) return false;
+    const wear = {}; TJ_SLOTS.forEach(([k]) => { const w = s.wear && s.wear[k]; if (TJ_COLORS[w]) wear[k] = +w; });
+    if (cv) tjPortrait(cv, wear, typeof s.letter === 'string' ? s.letter.slice(0, 1) : 'A', (cv.clientHeight || 90) / 90);
+    return true;
+}
+window.TastenJump = { open: tjOpen, figure: tjFigure };
 })();
 </script>
 <script>
+// ─── Spielfigur oben neben „Design“: erscheint nach dem ersten Spiel, abschaltbar ───
+const figurBild = document.getElementById('figurBild'), toggleFigur = document.getElementById('toggleFigur');
+toggleFigur.checked = store.get('tt_rse_figur') !== 'false';
+function updateFigur() {
+    const gespielt = TastenJump.figure(null), isLN = toggleLN.checked;
+    figurBild.classList.toggle('hidden', !gespielt || !toggleFigur.checked);
+    if (gespielt && toggleFigur.checked && !isLN) TastenJump.figure(figurBild);
+    toggleFigur.disabled = !gespielt || isLN;
+    const label = document.getElementById('labelToggleFigur');
+    label.style.opacity = toggleFigur.disabled ? '0.4' : '1';
+    label.title = gespielt ? '' : 'Die Figur erscheint, sobald du das erste Mal gespielt hast.';
+}
+toggleFigur.addEventListener('change', () => { store.set('tt_rse_figur', toggleFigur.checked); updateFigur(); });
+toggleLN.addEventListener('change', updateFigur);
+window.addEventListener('resize', updateFigur);
+window.addEventListener('storage', updateFigur);
+updateFigur();
+
 // ─── Button „Spielen“: startet TastenJump mit der eingestellten Übung ───────
 document.getElementById('playBtn').addEventListener('click', () => {
     if (toggleLN.checked) return;
@@ -4763,7 +4800,7 @@ document.getElementById('playBtn').addEventListener('click', () => {
         ? { name: currentSourceName, lines: wordList.slice() } : null;
     document.getElementById('playBtn').blur();
     TastenJump.open({
-        lessons: BUILTIN_LESSONS, words: LEARN_WORDS, lessonKey: lesson, custom, embedded: true,
+        lessons: BUILTIN_LESSONS, words: LEARN_WORDS, lessonKey: lesson, custom, embedded: true, onClose: updateFigur,
         // Treffer und Fehler aus dem Spiel zählen in der Tastenstatistik mit
         onKey: (key, wrong) => { countKey(totalKeyStats, key, wrong); if (wrong) countCorrected(totalKeyStats, key); saveTotalKeyStats(); }
     });
