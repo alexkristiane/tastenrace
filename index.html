@@ -455,6 +455,9 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
     .keystats-bar{display:inline-block;height:10px;background:#e74c3c;border-radius:5px;vertical-align:middle;}
     .keystats-summary{margin-top:14px;padding:10px 14px;border:1px solid #e0b4a8;border-radius:8px;background:rgba(231,76,60,0.06);}
     .keystats-summary h3{margin:0 0 6px 0;font-size:1.05rem;}
+    /* Versionsangabe unten rechts */
+    #version{text-align:right;font-size:11px;opacity:.6;margin-top:8px;}
+    @media print{#version{display:none !important;}}
     /* Spiel „TastenJump“ */
     header{position:relative;}
     #figurBild{position:absolute;left:calc(100% + 8px);bottom:-3px;width:114px;height:92px;}
@@ -1055,6 +1058,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
             <button id="clearHistoryBtn" style="font-size:0.85rem;padding:6px 10px;">Verlauf löschen</button>
             <ul id="historyList"></ul>
         </div>
+        <div id="version">Version 50 · 23.12.2026</div>
     </div>
 </div>
 
@@ -4447,6 +4451,7 @@ function tjFinger(ch) {
 }
 
 // ─── 6. Oberfläche ─────────────────────────────────────────────────────────
+const TJ_VERSION = '50';
 const TJ_CSS = `
 :host{all:initial}
 *{box-sizing:border-box;min-width:0}
@@ -4480,6 +4485,7 @@ a.alt{color:inherit;text-decoration:none;display:inline-block}
 .card.s{width:min(520px,100%)}
 h1,h2{margin:0;font-weight:700;line-height:1.08;letter-spacing:-.01em}
 h1{font-size:clamp(30px,5vw,44px)} h2{font-size:clamp(24px,4vw,32px)}
+.ver{font-size:12px;font-weight:400;letter-spacing:0;color:#7a7396;margin-left:6px;white-space:nowrap}
 p{margin:8px 0 0}
 .go{border:3px solid #221a45;background:#ff6b3d;color:#fff;font-weight:700;font-size:19px;border-radius:14px;padding:11px 22px;box-shadow:0 5px 0 #221a45;text-shadow:0 1px 0 rgba(80,20,0,.5)}
 .go:hover{background:#f2571f}
@@ -4661,7 +4667,7 @@ function tjOpen(opt) {
     if (vv && touch) ['resize', 'scroll'].forEach(t => vv.addEventListener(t, vtop));
 
     let key = opt.custom ? opt.custom.name : (opt.lessonKey && opt.lessons[opt.lessonKey] ? opt.lessonKey : save.lesson && opt.lessons[save.lesson] ? save.lesson : Object.keys(opt.lessons)[0]);
-    let texts = tjTexts(opt, key), level = +tjReached(save), score = Math.floor(save.points), earned = 0, portrait = null, chosen = level;
+    let texts = tjTexts(opt, key), level = +tjReached(save), score = Math.floor(save.points), earned = 0, portrait = null, chosen = level, parked = null;
     const G = { c, W: 960, H: 540, gy: 420, t: 0, parts: [], layers: [], letters: ['a'], focus: [], gateKeys: ['a'], heroLetter: 'A', mode: 'menu', tap: 0, S: null, wear: save.wear };
     const inp = { jump: false, press: false, duck: false };
     let digits = null, scale = 1, q = 1, layerKey = '', stats = null, task = null, primary = null, ready = 0, sound = false, ac = null, back = 'run', raf = 0, last = 0, acc = 0, checkpoint = null, toastT = 0, closed = false;
@@ -4713,19 +4719,20 @@ function tjOpen(opt) {
         G.mode = 'menu'; typing(); panel(false); save.points = score; applyTexts(); attract(); hud();
         const names = Object.keys(opt.lessons), reached = +tjReached(save);      // alle erreichten Level sind wählbar, auch über 6 hinaus
         const src = texts.allowed ? `Geschrieben wird vor allem aus <b>${tjEsc(key)}</b>${texts.focus.length ? ' (neu dort: <b>' + tjEsc(texts.focus.join(' ')) + '</b>)' : ''}, dazu Wörter mit allen Tasten, die bis dahin dran waren.` : `Geschrieben wird der Text aus <b>${tjEsc(key)}</b>.`;
-        dialog(`<h1>TastenJump</h1><p>Lauf los, spring über Monster und Stufen, und schreib die Tore auf.</p>
+        dialog(`<h1>TastenJump <small class="ver">Version ${TJ_VERSION}</small></h1><p>Lauf los, spring über Monster und Stufen, und schreib die Tore auf.</p>
           <div class="set"><div><label for="les">Übung</label>
           <select id="les">${opt.custom ? `<option value="${tjEsc(opt.custom.name)}"${key === opt.custom.name ? ' selected' : ''}>${tjEsc(opt.custom.name)}</option>` : ''}${names.map(k => `<option${k === key ? ' selected' : ''}>${tjEsc(k)}</option>`).join('')}</select></div>
           <div><label id="zl">Schreibzeit je Tor</label><div class="seg" role="group" aria-labelledby="zl">${[[30, '30 s'], [60, '1 Min.'], [120, '2 Min.']].map(([s, t]) => `<button data-s="${s}" aria-pressed="${save.secs === s}">${t}</button>`).join('')}</div></div></div>
           <div class="src">${src}</div>
           <div class="lv">${Array.from({ length: Math.ceil(reached / 6) * 6 }, (_, i) => { const n = i + 1, l = TJ_LEVELS[i % 6], W = TJ_WORLDS[i % 6], lock = n > reached; return `<button data-l="${n}" class="${lock ? 'lock' : ''}" aria-pressed="${n === chosen}" ${lock ? 'aria-disabled="true" title="Schaffe zuerst Level ' + i + '"' : ''}><i style="background:linear-gradient(${W.sky[0]} 20%,${W.side} 21%,${W.key})">${n}</i><span lang="de">${l.name}</span><small>${lock ? '' : '★'.repeat(save.stars[n] || 0)}</small></button>`; }).join('')}</div>
           ${STEUER || '<div class="keys"><span><kbd>↑</kbd> oder <kbd>Leertaste</kbd> oder <kbd>J</kbd> springen</span><span><kbd>↓</kbd> oder <kbd>F</kbd> ducken</span></div>'}
-          <div class="row"><button class="go" id="go">Level ${chosen} starten</button>${opt.embedded ? '<button class="alt" id="bk">Zurück zu den Übungen</button>' : ''}<button class="alt" id="wd">Garderobe${touch ? '' : ` (${owned()} von 36)`}</button><span class="src" style="margin:0"><b>${score}</b> Punkte auf dem Konto</span></div>`, '', () => intro(chosen));
+          <div class="row">${parked ? `<button class="go" id="weiter">Level ${parked.level} weiterspielen</button>` : ''}<button class="${parked ? 'alt' : 'go'}" id="go">Level ${chosen} ${parked && parked.level === chosen ? 'neu ' : ''}starten</button>${opt.embedded ? '<button class="alt" id="bk">Zurück zu den Übungen</button>' : ''}<button class="alt" id="wd">Garderobe${touch ? '' : ` (${owned()} von 36)`}</button><span class="src" style="margin:0"><b>${score}</b> Punkte auf dem Konto</span></div>`, '', () => parked ? unpark() : intro(chosen));
+        on('weiter', unpark);
         $('les').addEventListener('change', e => { key = e.target.value; store(); menu(); $('les').focus(); });
         root.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { save.secs = +b.dataset.s; store(); root.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
         // Umschalttaste + Klick öffnet auch gesperrte Level (für Lehrkräfte)
-        root.querySelectorAll('.lv button').forEach(b => b.addEventListener('click', e => { const n = +b.dataset.l; if (n > reached && !e.shiftKey) return; chosen = n; root.querySelectorAll('.lv button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('go').textContent = `Level ${n} starten`; attract(); if (e.detail) $('card').focus({ preventScroll: true }); }));
-        on('go', () => intro(chosen)); on('bk', close); on('wd', wardrobe);
+        root.querySelectorAll('.lv button').forEach(b => b.addEventListener('click', e => { const n = +b.dataset.l; if (n > reached && !e.shiftKey) return; chosen = n; root.querySelectorAll('.lv button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('go').textContent = `Level ${n} ${parked && parked.level === n ? 'neu ' : ''}starten`; attract(); if (e.detail) $('card').focus({ preventScroll: true }); }));
+        on('go', () => intro(chosen)); on('bk', close); on('wd', () => wardrobe());
         const lv = root.querySelector('.lv'), da = lv.querySelector('[aria-pressed=true]'); if (da) lv.scrollTop = da.offsetTop - 60;
         store();
     }
@@ -4738,12 +4745,12 @@ function tjOpen(opt) {
         if (freeIn(w).length) return false;
         Object.assign(save.wear, wunsch(w)); jingle([523, 659, 784, 1047, 1319, 1568]); return true;
     }
-    function wardrobe() {
+    function wardrobe(zurueck = menu) {
         let tryOn = null, meldung = '';         // tryOn: Teil, das gerade nur anprobiert wird
         dialog(`<h2>Garderobe</h2><p>Neue Teile gibt es für ein Tor mit 100 % oder für ${PRICE} Punkte. Wer ein ganzes Set trägt, bekommt den <b>Umhang</b> und im passenden Level mit 100 % einen <b>Begleiter</b>.</p>
           <div class="ward"><div><canvas class="fig" id="wc" role="img" aria-label="Deine Figur"></canvas><div class="buy" id="buy" aria-live="polite"></div></div>
           <div class="album">${TJ_SETS.map((s, w) => `<div class="satz" style="--c:${TJ_COLORS[w][1]};--h:${TJ_COLORS[w][2]}"><div>${s.name}<small data-n="${w}"></small></div><div class="teile" role="group" aria-label="${s.name}">${TJ_SLOTS.map(([k]) => `<button data-k="${k}" data-w="${w}" title="${s[k]}"><canvas></canvas></button>`).join('')}</div></div>`).join('')}</div></div>
-          <div class="row"><button class="go" id="go">Fertig (Eingabetaste)</button></div>`, '', menu);
+          <div class="row"><button class="go" id="go">Fertig (Eingabetaste)</button></div>`, '', zurueck);
         const alle = [...root.querySelectorAll('.teile button')];
         const paint = () => {
             const wear = tryOn ? { ...save.wear, [tryOn.k]: tryOn.w } : save.wear, voll = tjFullSet(wear);
@@ -4757,7 +4764,7 @@ function tjOpen(opt) {
             if (!tryOn) { $('buy').innerHTML = (meldung ? `<b>${meldung}</b><br>` : '') + konto(); return; }
             const { k, w } = tryOn, was = `<b>${TJ_SETS[w][k]}</b>`;
             $('buy').innerHTML = w + 1 > save.open ? `${was} gibt es, sobald du Level ${w + 1} freigeschaltet hast.` : score < PRICE ? `${was}: nur anprobiert. Dir fehlen noch <b>${PRICE - score} Punkte</b>.` : `${was}: nur anprobiert.<br><button class="go" id="kauf">Für ${PRICE} Punkte nehmen</button>`;
-            on('kauf', () => { score -= PRICE; const ganz = gewonnen(k, w); tryOn = null; meldung = ganz ? TJ_SETS[w].name + ' komplett! Der Umhang gehört dir.' : TJ_SETS[w][k] + ' gehört dir!'; if (!ganz) jingle([659, 784, 1047]); bank(); paint(); $('card').focus({ preventScroll: true }); });
+            on('kauf', () => { score -= PRICE; const ganz = gewonnen(k, w); tryOn = null; meldung = ganz ? TJ_SETS[w].name + ' komplett! Der Umhang gehört dir.' : TJ_SETS[w][k] + ' gehört dir!'; if (!ganz) jingle([659, 784, 1047]); bank(); hud(); paint(); $('card').focus({ preventScroll: true }); });
         };
         alle.forEach(b => b.addEventListener('click', e => {
             const k = b.dataset.k, w = +b.dataset.w, war = tryOn; tryOn = null; meldung = '';
@@ -4765,7 +4772,7 @@ function tjOpen(opt) {
             else if (!(war && war.k === k && war.w === w)) tryOn = { k, w };
             store(); paint(); if (e.detail) $('card').focus({ preventScroll: true }); if (touch) $('card').scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
         }));
-        on('go', menu); paint();
+        on('go', zurueck); paint();
     }
     function attract() {        // ruhige Vorschau hinter dem Startbild
         const L = tjBuild(chosen, tjRand(7)); L.cols = Array(4000).fill(0); L.obs = []; L.coins = []; L.plats = []; L.gates = []; L.signs = []; L.end = 1e9;
@@ -4785,14 +4792,24 @@ function tjOpen(opt) {
         root.querySelectorAll('.beute [data-t]').forEach(x => tjItemIcon(x, x.dataset.t, I.world, save.gear[x.dataset.t].includes(I.world) ? '' : SCHATTEN));
         on('go', start); on('mn', menu);
     }
-    function start() { save.played = true; bank(); hide(); G.S.run = true; G.mode = 'run'; clearInp(); toast('Los!'); }
+    function start() { parked = null; save.played = true; bank(); hide(); G.S.run = true; G.mode = 'run'; clearInp(); toast('Los!'); }
     function clearInp() { inp.jump = inp.press = inp.duck = false; }
 
     function pause() {
         if (G.mode !== 'run' && G.mode !== 'task') return;
         back = G.mode; G.mode = 'pause'; typing(); if (task) task.stop = performance.now();
-        dialog(`<h2>Pause</h2><p>Level ${level}: ${G.S.L.info.name}</p><div class="row"><button class="go" id="go">Weiter (Eingabetaste)</button><button class="alt" id="mn">Zur Auswahl</button>${opt.embedded ? '<button class="alt" id="bk">Zurück zu den Übungen</button>' : ''}</div>`, 's', resume);
-        on('go', resume); on('mn', () => { task = null; menu(); }); bank(); on('bk', close);
+        pauseCard();
+    }
+    function pauseCard() {
+        dialog(`<h2>Pause</h2><p>Level ${level}: ${G.S.L.info.name}</p><div class="row"><button class="go" id="go">Weiter (Eingabetaste)</button><button class="alt" id="wd">Garderobe</button><button class="alt" id="mn">Zur Auswahl</button>${opt.embedded ? '<button class="alt" id="bk">Zurück zu den Übungen</button>' : ''}</div>`, 's', resume);
+        on('go', resume); on('mn', () => { park(); menu(); }); on('wd', () => wardrobe(pauseCard)); bank(); on('bk', close);
+    }
+    // Angefangenes Level zur Seite legen und später genau dort weiterspielen
+    function park() { parked = { S: G.S, level, stats, checkpoint, earned, task, back }; task = null; }
+    function unpark() {
+        const p = parked; parked = null; ({ level, stats, checkpoint, earned, task, back } = p); G.S = p.S; G.parts = []; G.mode = 'pause'; layers(); hud(true);
+        if (task) { panel(true); meta(); drawText(); }
+        resume(); if (back === 'run') { G.S.inv = Math.max(G.S.inv, 1.5); toast('Weiter geht’s!'); }
     }
     function resume() { hide(); clearInp(); G.mode = back; typing(); if (task && task.stop) { if (task.t0) task.t0 += performance.now() - task.stop; task.stop = 0; } if (back === 'task') $('type').focus(); }
 
@@ -4966,7 +4983,7 @@ function tjOpen(opt) {
         }
         if (digits && /^[1-6]$/.test(e.key)) { e.preventDefault(); if (!e.repeat) digits(+e.key); return; }
         if (e.key === 'Enter' && primary) {
-            const a = root.activeElement; if (a && (a.tagName === 'BUTTON' || a.tagName === 'SELECT') && a.id !== 'go' && a.id !== 'fin2') return;
+            const a = root.activeElement; if (a && (a.tagName === 'BUTTON' || a.tagName === 'SELECT') && a.id !== 'go' && a.id !== 'weiter' && a.id !== 'fin2') return;
             e.preventDefault(); if (!e.repeat && performance.now() >= ready) primary();
         }
     }
@@ -4991,7 +5008,7 @@ function tjOpen(opt) {
     // ── Ende: zurück zu TastenRace oder, als eigene Seite, Seite schließen ──
     function askEnd() {
         $('bClose').blur();
-        if (['menu', 'intro', 'end', 'bye'].includes(G.mode)) return quit();
+        if (!parked && ['menu', 'intro', 'end', 'bye'].includes(G.mode)) return quit();
         if (G.mode === 'run' || G.mode === 'task') pause();
         $('ask').hidden = false; $('askCard').focus({ preventScroll: true });
     }
@@ -5001,7 +5018,7 @@ function tjOpen(opt) {
         if (opt.embedded) return close();
         try { if (document.fullscreenElement) document.exitFullscreen(); window.close(); } catch (_) { }
         // Der Browser schließt nur Seiten, die ein Programm geöffnet hat. Sonst erscheint ein Schlussbild.
-        task = null; panel(false); $('toast').hidden = true; G.mode = 'bye'; typing(); attract(); hud();
+        task = parked = null; panel(false); $('toast').hidden = true; G.mode = 'bye'; typing(); attract(); hud();
         dialog(`<h2>Spiel beendet</h2><p>Deine Punkte, Sterne und Teile sind gespeichert. Du kannst diese Seite jetzt schließen.</p><div class="row">${opt.home ? `<a class="alt" href="${tjEsc(opt.home)}" target="_blank" rel="noopener">Zu TastenRace</a>` : ''}<button class="alt" id="nochmal">Noch einmal spielen</button></div>`, 's', null);
         on('nochmal', menu);
     }
