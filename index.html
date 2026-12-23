@@ -457,12 +457,17 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
     .keystats-summary h3{margin:0 0 6px 0;font-size:1.05rem;}
     /* Spiel „TastenJump“ */
     header{position:relative;}
-    #figurBild{position:absolute;left:calc(100% + 8px);top:50%;transform:translateY(-50%);width:104px;height:96px;}
+    #figurBild{position:absolute;left:calc(100% + 8px);bottom:-3px;width:114px;height:92px;}
     #figurBild.hidden, body.mode-ln #figurBild{display:none;}
-    @media (max-width:1150px){#figurBild{position:static;transform:none;flex:none;width:84px;height:80px;}}
+    @media (max-width:1170px){#figurBild{position:static;flex:none;width:92px;height:84px;}}
     .bild-schalter{display:flex;flex-wrap:wrap;gap:4px 18px;}
     #playBtn{margin:0 0 0 auto;font-size:1.15rem;font-weight:700;padding:12px 28px;}
     body.mode-ln #playBtn{display:none !important;}
+    /* Figur im Ausdruck: nur Hausaufgabe und Schulübung, nie Leistungsnachweis */
+    #ph-figur{display:none;}
+    @media print{
+        body.mit-figur:not(.mode-ln)[data-print-mode="homework"] #ph-figur{display:block;flex:none;width:27mm;height:26.5mm;margin:-2mm 0 -1mm;align-self:flex-end;}
+    }
     @media print{#playBtn,#tastenjump{display:none !important;}}
     body.mode-ln #weakKeysBtn, body.mode-ln #keyStatsBtn, body.mode-ln #keyStatsPanel, body.mode-ln .keystats-summary{display:none !important;}
 
@@ -773,6 +778,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
 
 
                 </div>
+                <canvas id="ph-figur" data-fest="120x118" aria-hidden="true"></canvas>
                 <div id="ph-right" class="print-only-ln">
                     <div class="ph-datum-ln" id="ph-datum-ln"></div>
                     <div class="note-box grade-box">
@@ -3833,24 +3839,36 @@ function tjMeteor(S, o) {           // 1 = noch hoch oben, 0 = liegt am Boden
     return Math.max(0, Math.min(1, (d - land) / (S.L.info.speed * 0.55)));
 }
 function tjHurt(S) { S.inv = 1.7; S.hearts--; S.ev.push(S.hearts > 0 ? 'hurt' : 'ko'); }
+// Fliegen: Springen halten steigt, loslassen sinkt; vor Toren und Ziel geht es von selbst nach unten
+function tjFly(S, inp, dt) {
+    let boden = 0; for (let x = S.x - 40; x < S.x + 130; x += 40) { const y = tjTop(S, Math.floor(x / TJ_T)); if (y !== Infinity) boden = Math.min(boden, y); }
+    boden -= 22;
+    const tor = S.L.gates.find(q => !q.done), ziel = Math.min(tor ? tor.x : Infinity, S.L.end) - S.x, decke = Math.max(boden - 230, Math.min(boden, boden - (ziel - 150) * .6));
+    S.vy = Math.max(-340, Math.min(300, S.vy + (inp.jump ? -1500 : inp.duck ? 1700 : 850) * dt));
+    S.y += S.vy * dt; if (S.y > boden) { S.y = Math.max(boden, S.y - 520 * dt); S.vy = Math.min(0, S.vy); } if (S.y < decke) { S.y = Math.min(decke, S.y + 520 * dt); S.vy = Math.max(0, S.vy); }
+    S.on = false; S.plat = null;
+}
+const tjFlies = w => w === 1 || w === 4 || w === 5;   // Besen, Drache und Rakete fliegen
 function tjStep(S, inp, dt) {
     const L = S.L, I = L.info;
     S.t += dt; S.inv = Math.max(0, S.inv - dt);
-    S.v = S.run ? Math.min(I.speed, S.v + 900 * dt) : 0;
+    const ritt = S.ride !== undefined, flug = ritt && tjFlies(S.ride);      // Begleiter bis zum Levelende
+    S.v = S.run ? Math.min(I.speed * (flug ? 1.18 : ritt ? 1.06 : 1), S.v + 900 * dt) : 0;
     // waagrecht: Stufen stoppen die Figur, bis sie springt
     let nx = S.x + S.v * dt;
     const fi = Math.floor((nx + 17) / TJ_T);
-    if (tjTop(S, fi) < S.y - 7) { nx = Math.max(S.x - 1, fi * TJ_T - 17.01); S.block += dt; } else S.block = 0;
+    if (!flug && tjTop(S, fi) < S.y - 7) { nx = Math.max(S.x - 1, fi * TJ_T - 17.01); S.block += dt; if (ritt && S.on) { S.vy = -640; S.on = false; S.plat = null; } } else S.block = 0;
     const g = L.gates.find(q => !q.done && nx >= q.x - 74);
-    if (g && S.run) { nx = g.x - 74; if (S.on) { S.run = false; S.v = 0; S.duck = false; S.ev.push('gate'); } }
+    if (g && S.run) { nx = g.x - 74; if (S.on || flug) { S.run = false; S.v = 0; S.duck = false; S.ev.push('gate'); } }
     S.x = nx;
     // springen
     if (inp.press) S.buf = 0.13; else S.buf = Math.max(0, S.buf - dt);
     S.coy = S.on ? 0.09 : Math.max(0, S.coy - dt);
-    if (S.buf > 0 && S.coy > 0 && S.run) { S.vy = -I.jv; S.on = false; S.coy = S.buf = 0; S.plat = null; S.ev.push('jump'); }
-    if (!inp.jump && S.vy < -480) S.vy = -480;
+    if (!flug && S.buf > 0 && S.coy > 0 && S.run) { S.vy = -I.jv * (ritt ? 1.08 : 1); S.on = false; S.coy = S.buf = 0; S.plat = null; S.ev.push('jump'); }
+    if (!ritt && !inp.jump && S.vy < -480) S.vy = -480;
     // senkrecht
     const old = S.y;
+    if (flug) tjFly(S, inp, dt); else {
     if (S.plat && S.on) S.y = tjPlatY(S.plat, S.t);
     else {
         if (!S.on || S.vy) S.vy = Math.min(1100, S.vy + I.g * (inp.duck && S.vy > -200 ? 2 : 1) * dt);
@@ -3867,13 +3885,14 @@ function tjStep(S, inp, dt) {
         S.y = sup; S.vy = 0; S.on = true; S.plat = plat;
     } else if (was) { S.on = false; S.plat = null; if (S.vy >= 0) S.vy = 1; }
     S.duck = inp.duck && S.on && S.run;
+    }
     // ins Loch gefallen: hinter dem Loch geht es weiter
     if (S.y > 230) {
         let i = Math.floor(S.x / TJ_T); while (tjTop(S, i) === Infinity && i < L.cols.length) i++;
         tjHurt(S); S.x = (i + 0.6) * TJ_T; S.y = tjTop(S, i); S.vy = 0; S.on = true; S.v = 0; S.plat = null; S.ev.push('fell');
     }
     // Monster und Hindernisse
-    const hh = S.duck ? 26 : 50;
+    const hh = ritt ? 84 : S.duck ? 26 : 50;
     for (const o of L.obs) {
         if (o.dead) { o.dead += dt; continue; }
         const d = o.x - S.x;
@@ -3881,12 +3900,13 @@ function tjStep(S, inp, dt) {
         if (o.vx && S.run) { o.x += o.vx * dt; if (o.k === 'ball') { const t = tjTop(S, Math.floor(o.x / TJ_T)); if (t === Infinity) { o.dead = 9; continue; } o.y = t; } }
         let bottom = o.y - (o.lift || 0);
         if (o.k === 'meteor') bottom -= tjMeteor(S, o) * 620;
-        const top = bottom - o.h, ix = o.w / 2 + 13 - 5;
+        const top = bottom - o.h, ix = o.w / 2 + (ritt ? 42 : 8);
         if (Math.abs(d) > ix || S.y - hh > bottom - 3 || S.y < top + 5) continue;
+        if (ritt) { o.dead = 0.001; o.hit = true; S.ev.push('ram'); continue; }          // Begleiter räumen alles aus dem Weg
         if ((o.k === 'blob' || o.k === 'bat') && S.vy > 40 && old <= top + 20) { o.dead = 0.001; S.vy = -(inp.jump ? 700 : 520); S.on = false; S.ev.push('stomp'); continue; }
         if (S.inv <= 0) tjHurt(S);
     }
-    for (const c of L.coins) if (!c.got && Math.abs(c.x - S.x) < 32 && c.y < S.y + 12 && c.y > S.y - hh - 16) { c.got = S.t; S.ev.push('coin'); }
+    for (const c of L.coins) if (!c.got && Math.abs(c.x - S.x) < (ritt ? 58 : 32) && c.y < S.y + (ritt ? 40 : 12) && c.y > S.y - hh - (ritt ? 40 : 16)) { c.got = S.t; S.ev.push('coin'); }
     if (S.x >= L.end && S.run) { S.run = false; S.v = 0; S.ev.push('end'); }
 }
 // ─── 4. Zeichnen: Welten, Figur, Monster ───────────────────────────────────
@@ -3981,113 +4001,291 @@ function tjKey(c, x, y, w, h, W, label, down, big) {
     if (label) { c.fillStyle = W.text; c.font = '700 ' + (big || 17) + 'px ' + TJ_FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(label, x + w / 2, y + d + (h - 10) / 2 + 5); }
 }
 
-// Garderobe: sechs Teile, je Level (Welt) eine eigene Farbe und eine eigene Kopfbedeckung
+// ─── Garderobe: sechs Sets, je Level eines, mit je sechs Teilen ────────────
 const TJ_SLOTS = [['shoes', 'Schuhe'], ['pants', 'Hose'], ['shirt', 'Pulli'], ['belt', 'Gürtel'], ['gloves', 'Handschuhe'], ['hat', 'Kopfbedeckung']];
-const TJ_COLORS = [['Grün', '#27b257', '#7ee29b'], ['Blau', '#3a63ea', '#8facff'], ['Orange', '#f57c1f', '#ffb877'], ['Eisblau', '#25b9dc', '#a4ecfb'], ['Rot', '#d9303a', '#ff8b8b'], ['Lila', '#9444f0', '#cfa4ff']];
-const TJ_HATS = ['Kappe', 'Zipfelmütze', 'Cowboyhut', 'Bommelmütze', 'Feuerwehrhelm', 'Raumhelm'];
-function tjHat(c, w, ink) {          // Ursprung: Mitte der Oberkante
-    const [, col, hi] = TJ_COLORS[w];
-    c.lineWidth = 2.5; c.strokeStyle = ink; c.lineJoin = 'round'; c.lineCap = 'round';
-    const both = (f, k) => { c.beginPath(); k(); c.fillStyle = f; c.fill(); c.stroke(); };
-    if (w === 0) {                    // Kappe
-        both(col, () => { c.moveTo(-18, 3); c.bezierCurveTo(-18, -18, 15, -18, 15, 3); c.closePath(); });
-        both(hi, () => { c.moveTo(8, 3); c.quadraticCurveTo(22, -3, 33, 4); c.quadraticCurveTo(21, 7, 8, 5); c.closePath(); });
-        both(hi, () => c.arc(-1.5, -13, 2.4, 0, 7));
-    } else if (w === 1) {             // Zipfelmütze
-        both(col, () => { c.moveTo(-18, 2); c.quadraticCurveTo(-14, -22, -34, -20); c.quadraticCurveTo(-4, -36, 18, 2); c.closePath(); });
-        both('#fff', () => c.roundRect ? c.roundRect(-21, -3, 42, 8, 4) : c.rect(-21, -3, 42, 8)); both('#fff', () => c.arc(-35, -18, 4.6, 0, 7));
-    } else if (w === 2) {             // Cowboyhut
-        both(col, () => { c.moveTo(-13, 0); c.bezierCurveTo(-15, -22, -6, -20, 0, -15); c.bezierCurveTo(6, -20, 15, -22, 13, 0); c.closePath(); });
-        both(col, () => { c.moveTo(-32, -6); c.quadraticCurveTo(-18, 3, 0, 2); c.quadraticCurveTo(18, 3, 32, -6); c.quadraticCurveTo(24, 8, 0, 8); c.quadraticCurveTo(-24, 8, -32, -6); });
-        c.fillStyle = ink; c.fillRect(-13, -4, 26, 4);
-    } else if (w === 3) {             // Bommelmütze
-        both(col, () => { c.moveTo(-19, 2); c.bezierCurveTo(-18, -21, 18, -21, 19, 2); c.closePath(); });
-        c.strokeStyle = '#fff'; c.lineWidth = 3; c.beginPath(); for (let x = -13; x < 13; x += 7) { c.moveTo(x, -6); c.lineTo(x + 3.5, -10); c.lineTo(x + 7, -6); } c.stroke(); c.strokeStyle = ink; c.lineWidth = 2.5;
-        both(hi, () => c.roundRect ? c.roundRect(-22, -2, 44, 8, 4) : c.rect(-22, -2, 44, 8)); both('#fff', () => c.arc(0, -19, 6, 0, 7));
-    } else if (w === 4) {             // Feuerwehrhelm
-        both(col, () => { c.moveTo(-19, 2); c.bezierCurveTo(-18, -21, 18, -21, 19, 2); c.closePath(); });
-        both(hi, () => c.roundRect ? c.roundRect(-3.5, -18, 7, 18, 3) : c.rect(-3.5, -18, 7, 18));
-        both(col, () => { c.moveTo(-31, 6); c.quadraticCurveTo(-18, -3, 0, -2); c.quadraticCurveTo(18, -3, 26, 4); c.quadraticCurveTo(0, 7, -31, 6); });
-        both('#ffd23f', () => { c.moveTo(4, -13); c.lineTo(14, -11); c.lineTo(12, -2); c.lineTo(8, 0); c.lineTo(4, -3); c.closePath(); });
-    } else {                          // Raumhelm mit Antenne
-        c.beginPath(); c.moveTo(-9, -10); c.lineTo(-13, -22); c.stroke(); both('#ffd23f', () => c.arc(-13, -23, 3.6, 0, 7));
-        both(col, () => { c.moveTo(-24, 12); c.bezierCurveTo(-27, -20, 27, -20, 24, 12); c.lineTo(18, 12); c.bezierCurveTo(19, -5, -19, -5, -18, 12); c.closePath(); });
-        c.strokeStyle = hi; c.lineWidth = 3; c.beginPath(); c.arc(0, 8, 18, -2.3, -1.4); c.stroke();
-    }
+// Farbname, Grundfarbe, helle Farbe, Akzent
+const TJ_COLORS = [['Grün', '#1fae4f', '#8cf0a4', '#ffe14d'], ['Blau', '#2f55e8', '#9db6ff', '#ffe14d'], ['Orange', '#e2601a', '#ffc58a', '#ffd23f'], ['Eisblau', '#16a9d6', '#c4f4ff', '#ffffff'], ['Rot', '#d81f2f', '#ff9a4d', '#ffc21a'], ['Lila', '#8432ec', '#d3a8ff', '#4ff5e2']];
+const TJ_SETS = [
+    { name: 'Dschungel-Set', shoes: 'Blattsprinter', pants: 'Kletterhose', shirt: 'Blätterpulli', belt: 'Rankengürtel', gloves: 'Affengriffe', hat: 'Entdeckerkappe' },
+    { name: 'Sternen-Set', shoes: 'Sternensneaker', pants: 'Mondhose', shirt: 'Sternenpulli', belt: 'Mondgürtel', gloves: 'Leuchthände', hat: 'Zauberhut' },
+    { name: 'Sheriff-Set', shoes: 'Sporenstiefel', pants: 'Fransenhose', shirt: 'Sheriffweste', belt: 'Goldgürtel', gloves: 'Lassohandschuhe', hat: 'Cowboyhut' },
+    { name: 'Eis-Set', shoes: 'Schneestiefel', pants: 'Gletscherhose', shirt: 'Eispulli', belt: 'Kristallgürtel', gloves: 'Frostfäuste', hat: 'Bommelmütze' },
+    { name: 'Feuer-Set', shoes: 'Flammenschuhe', pants: 'Lavahose', shirt: 'Feuerpulli', belt: 'Glutgürtel', gloves: 'Feuerfäuste', hat: 'Drachenhelm' },
+    { name: 'Weltraum-Set', shoes: 'Raketenstiefel', pants: 'Raumhose', shirt: 'Raumanzug', belt: 'Energiegürtel', gloves: 'Laserhände', hat: 'Astronautenhelm' }
+];
+const TJ_INK = '#2a1f4d';
+
+// Kennzeichen des Sets: Blatt, Stern, Sheriffstern, Schneeflocke, Flamme, Planet
+function tjEmblem(c, w, x, y, s, plain) {
+    c.save(); c.translate(x, y); c.lineJoin = c.lineCap = 'round';
+    const star = (n, r1, r2) => { c.beginPath(); for (let i = 0; i < n * 2; i++) { const a = i * Math.PI / n - Math.PI / 2, r = i % 2 ? r2 : r1; c.lineTo(Math.cos(a) * r, Math.sin(a) * r); } c.closePath(); };
+    if (w === 0) { c.rotate(.7); c.fillStyle = '#eaffb0'; c.beginPath(); c.moveTo(0, -s); c.quadraticCurveTo(s, -s * .1, 0, s); c.quadraticCurveTo(-s, -s * .1, 0, -s); c.fill(); c.strokeStyle = '#137a35'; c.lineWidth = s * .2; c.beginPath(); c.moveTo(0, -s * .5); c.lineTo(0, s * 1.15); c.stroke(); }
+    else if (w === 1) { c.fillStyle = '#ffe14d'; star(5, s, s * .46); c.fill(); }
+    else if (w === 2) { c.fillStyle = plain ? '#ffd23f' : '#8a4b00'; star(6, s * 1.12, s * .62); c.fill(); if (!plain) { c.fillStyle = '#ffd23f'; star(6, s * .92, s * .5); c.fill(); } c.fillStyle = '#b87400'; c.beginPath(); c.arc(0, 0, s * .24, 0, 7); c.fill(); }
+    else if (w === 3) { c.strokeStyle = '#fff'; c.lineWidth = s * .24; for (let i = 0; i < 3; i++) { c.rotate(Math.PI / 3); c.beginPath(); c.moveTo(0, -s); c.lineTo(0, s); c.moveTo(-s * .35, -s * .85); c.lineTo(0, -s * .5); c.lineTo(s * .35, -s * .85); c.moveTo(-s * .35, s * .85); c.lineTo(0, s * .5); c.lineTo(s * .35, s * .85); c.stroke(); } }
+    else if (w === 4) { [['#ffc21a', 1], ['#fff3b0', .52]].forEach(([f, k]) => { c.fillStyle = f; const q = s * k, o = s - q; c.beginPath(); c.moveTo(q * .1, o - q * 1.1); c.bezierCurveTo(q * .3, o - q * .4, q * .95, o - q * .1, q * .75, o + q * .5); c.bezierCurveTo(q * .5, o + q * 1.05, -q * .6, o + q * 1.05, -q * .75, o + q * .45); c.bezierCurveTo(-q * .9, o, -q * .45, o - q * .2, -q * .4, o - q * .6); c.bezierCurveTo(-q * .1, o - q * .4, q * .05, o - q * .7, q * .1, o - q * 1.1); c.fill(); }); }
+    else { c.fillStyle = '#4ff5e2'; c.beginPath(); c.arc(0, 0, s * .66, 0, 7); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = s * .24; c.beginPath(); c.ellipse(0, 0, s * 1.2, s * .36, -.4, 0, 7); c.stroke(); c.fillStyle = '#4ff5e2'; c.beginPath(); c.arc(0, 0, s * .66, Math.PI - .4, Math.PI * 2 - .4); c.fill(); }
+    c.restore();
+}
+// Züngelnde Flamme nach links (für Schuhe, Düsen, Fäuste)
+function tjFlame(c, x, y, l, h, t, cols) {
+    cols.forEach((f, i) => { const k = 1 - i * .38, L = l * k * (1 + Math.sin(t * 31 + i) * .16); c.fillStyle = f; c.beginPath(); c.moveTo(x, y - h * k / 2); c.quadraticCurveTo(x - L * .5, y - h * k * .6, x - L, y + Math.sin(t * 23 + i) * 1.6); c.quadraticCurveTo(x - L * .5, y + h * k * .6, x, y + h * k / 2); c.fill(); });
 }
 
-// Die Spielfigur: eine Taste mit Beinen und Schal
+function tjHat(c, w, t) {            // Ursprung: Mitte der Oberkante
+    const ink = TJ_INK, [, col, hi, acc] = TJ_COLORS[w];
+    c.lineWidth = 2.6; c.strokeStyle = ink; c.lineJoin = c.lineCap = 'round';
+    const both = (f, k) => { c.beginPath(); k(); c.fillStyle = f; c.fill(); c.stroke(); }, rr = (x, y, a, b, r) => c.roundRect ? c.roundRect(x, y, a, b, r) : c.rect(x, y, a, b);
+    if (w === 0) {                    // Entdeckerkappe mit Feder und Blatt
+        both('#ffe14d', () => { c.moveTo(-12, -8); c.quadraticCurveTo(-34, -20, -31, -38); c.quadraticCurveTo(-14, -34, -7, -12); }); c.beginPath(); c.moveTo(-10, -10); c.lineTo(-26, -31); c.lineWidth = 1.6; c.stroke(); c.lineWidth = 2.6;
+        both(col, () => { c.moveTo(-21, 3); c.bezierCurveTo(-22, -24, 18, -24, 18, 3); c.closePath(); });
+        both(hi, () => { c.moveTo(9, 3); c.quadraticCurveTo(26, -5, 38, 4); c.quadraticCurveTo(24, 9, 9, 6); c.closePath(); });
+        c.fillStyle = '#137a35'; c.fillRect(-20, -4, 37, 5); tjEmblem(c, 0, 1, -10, 7);
+    } else if (w === 1) {             // Zauberhut mit Sternen
+        both(col, () => { c.moveTo(-19, 0); c.quadraticCurveTo(-12, -26, -22, -46); c.quadraticCurveTo(10, -36, 19, 0); c.closePath(); });
+        both(hi, () => { c.moveTo(-32, 1); c.quadraticCurveTo(0, -9, 32, 1); c.quadraticCurveTo(0, 11, -32, 1); });
+        c.fillStyle = acc; c.fillRect(-18, -8, 36, 4.5); tjEmblem(c, 1, 3, -16, 6); tjEmblem(c, 1, -10, -27, 4); tjEmblem(c, 1, -22, -46, 6 + Math.sin(t * 5));
+    } else if (w === 2) {             // Cowboyhut mit Sheriffstern
+        both(col, () => { c.moveTo(-16, 0); c.bezierCurveTo(-19, -30, -8, -27, 0, -20); c.bezierCurveTo(8, -27, 19, -30, 16, 0); c.closePath(); });
+        both(col, () => { c.moveTo(-39, -10); c.quadraticCurveTo(-22, 3, 0, 1); c.quadraticCurveTo(22, 3, 39, -10); c.quadraticCurveTo(29, 9, 0, 9); c.quadraticCurveTo(-29, 9, -39, -10); });
+        c.fillStyle = '#6b2a06'; c.fillRect(-16, -6, 32, 5.5); tjEmblem(c, 2, 1, -9, 8);
+    } else if (w === 3) {             // Bommelmütze mit Fell
+        both(col, () => { c.moveTo(-21, 2); c.bezierCurveTo(-21, -27, 21, -27, 21, 2); c.closePath(); });
+        tjEmblem(c, 3, 0, -11, 7);
+        both('#fff', () => rr(-25, -4, 50, 11, 5)); both('#fff', () => { for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8; c.lineTo(Math.cos(a) * (i % 2 ? 8 : 10.5), -27 + Math.sin(a) * (i % 2 ? 8 : 10.5)); } c.closePath(); });
+    } else if (w === 4) {             // Drachenhelm mit Hörnern und Flammenkamm
+        c.save(); c.translate(-6, -19); c.rotate(.5); tjFlame(c, 8, 0, 34, 20, t, ['#ff7a1a', '#ffc21a', '#fff3b0']); c.restore();
+        both('#fff0c9', () => { c.moveTo(-14, -8); c.quadraticCurveTo(-30, -12, -27, -29); c.quadraticCurveTo(-18, -22, -7, -17); }); both('#fff0c9', () => { c.moveTo(12, -9); c.quadraticCurveTo(28, -12, 28, -29); c.quadraticCurveTo(18, -23, 6, -17); });
+        both(col, () => { c.moveTo(-23, 5); c.bezierCurveTo(-24, -25, 22, -25, 23, 5); c.lineTo(15, 2); c.lineTo(8, 6); c.lineTo(0, 1); c.lineTo(-8, 6); c.lineTo(-15, 2); c.closePath(); });
+        tjEmblem(c, 4, 0, -9, 7);
+    } else {                          // Astronautenhelm mit Visier und Antenne
+        c.beginPath(); c.moveTo(-13, -14); c.lineTo(-19, -30); c.stroke(); both(Math.sin(t * 9) > 0 ? '#4ff5e2' : '#ff5fa2', () => c.arc(-19, -31, 4.6, 0, 7));
+        both('#f4eaff', () => { c.moveTo(-29, 17); c.bezierCurveTo(-34, -26, 34, -26, 29, 17); c.lineTo(22, 17); c.bezierCurveTo(24, -7, -15, -9, -15, 17); c.closePath(); });
+        c.fillStyle = col; c.beginPath(); c.moveTo(-6, -15.5); c.quadraticCurveTo(0, -17, 7, -15.5); c.lineTo(6, -5); c.lineTo(-5, -4); c.fill();
+        c.fillStyle = 'rgba(79,245,226,.25)'; c.beginPath(); c.moveTo(-14, 17); c.bezierCurveTo(-14, -8, 23, -6, 21, 17); c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 2.4; c.beginPath(); c.arc(5, 14, 15, -1.2, -.4); c.stroke();
+    }
+}
+function tjShoe(c, w, t, run) {      // Ursprung: Sohle unter dem Knöchel, Spitze zeigt nach rechts
+    const ink = TJ_INK, [, col, hi, acc] = TJ_COLORS[w], hoch = w === 2 || w === 3 || w === 5;
+    if (w === 4) tjFlame(c, -6, -5, run ? 25 : 15, 13, t, ['#ff5a1a', '#ffc21a', '#fff3b0']);
+    if (w === 5) { c.save(); c.translate(-7, -3); c.rotate(-.35); tjFlame(c, 0, 0, run ? 24 : 12, 9, t, ['#4ff5e2', '#ffffff']); c.restore(); }
+    if (w === 2) { c.save(); c.translate(-13, -5); c.rotate(run ? t * 14 : 0); tjEmblem(c, 2, 0, 0, 5.5); c.restore(); }
+    c.fillStyle = ink; if (hoch) { tjRR(c, -9.500, -19, 16, 17, 4); c.fill(); } tjRR(c, -10, -12, 27, 14, 7); c.fill();
+    c.fillStyle = col; if (hoch) { tjRR(c, -7, -17, 11, 13, 3); c.fill(); } tjRR(c, -7.500, -9.500, 22, 9, 5); c.fill();
+    c.fillStyle = w === 5 ? '#f4eaff' : w === 1 || w === 0 ? acc : w === 2 ? '#6b2a06' : '#fff'; tjRR(c, -8, -2.800, 23.500, 3.600, 1.8); c.fill();
+    if (w === 3) { c.fillStyle = ink; tjRR(c, -11.500, -21.500, 20, 9, 4.5); c.fill(); c.fillStyle = '#fff'; tjRR(c, -9.500, -19.500, 16, 5, 2.5); c.fill(); }
+    if (w === 5) { c.fillStyle = '#f4eaff'; c.fillRect(-7, -14, 11, 3); }
+    if (w === 0) { c.save(); c.translate(-9, -11); c.rotate(-.9); tjEmblem(c, 0, 0, 0, 6.5); c.restore(); }
+    if (w === 1) tjEmblem(c, 1, 5, -6, 4.2); if (w === 4) tjEmblem(c, 4, 5, -6, 3.8);
+    if (w === 2) { c.fillStyle = hi; c.fillRect(-7, -16, 11, 2.5); }
+}
+function tjGlove(c, w, t) {
+    const ink = TJ_INK, [, col, hi, acc] = TJ_COLORS[w];
+    if (w === 4) { c.save(); c.rotate(1.3); tjFlame(c, 2, 0, 19, 15, t, ['#ff5a1a', '#ffc21a', '#fff3b0']); c.restore(); }
+    if (w === 5 || w === 1) { const g = c.createRadialGradient(0, 0, 3, 0, 0, 17); g.addColorStop(0, w === 5 ? 'rgba(79,245,226,.95)' : 'rgba(255,225,77,.95)'); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 17, 0, 7); c.fill(); }
+    c.fillStyle = ink; tjRR(c, -12, -6.500, 9, 13, 3.5); c.fill(); c.beginPath(); c.arc(0, 0, 9, 0, 7); c.fill(); c.beginPath(); c.arc(3, -7, 4.6, 0, 7); c.fill();
+    c.fillStyle = w === 3 ? '#fff' : acc; tjRR(c, -10, -4.500, 5, 9, 2); c.fill(); c.fillStyle = col; c.beginPath(); c.arc(3, -7, 2.6, 0, 7); c.fill(); c.beginPath(); c.arc(0, 0, 6.8, 0, 7); c.fill();
+    c.fillStyle = hi; c.beginPath(); c.arc(-1.5, -2.5, 2.2, 0, 7); c.fill(); if (w !== 4) tjEmblem(c, w, 1.5, 1, 3.4, true);
+}
+function tjBelt(c, w, b, h, bx) {    // Mitte des Gürtels, Breite b, Höhe h, Schnalle bei bx
+    const ink = TJ_INK, [, col, hi, acc] = TJ_COLORS[w];
+    c.fillStyle = ink; tjRR(c, -b / 2 - 2, -h / 2 - 1.8, b + 4, h + 3.6, 3); c.fill(); c.fillStyle = w === 2 ? '#6b2a06' : col; c.fillRect(-b / 2, -h / 2, b, h);
+    c.fillStyle = w === 5 ? acc : hi; for (let x = -b / 2 + 3; x < b / 2 - 2; x += 7) c.fillRect(x, -h / 4, 3, h / 2);
+    const r = h * 1.02; c.fillStyle = ink; c.beginPath(); c.arc(bx, 0, r + 2, 0, 7); c.fill(); c.fillStyle = w === 2 || w === 4 || w === 1 ? '#ffd23f' : w === 3 ? '#e6fbff' : '#fff'; c.beginPath(); c.arc(bx, 0, r, 0, 7); c.fill();
+    c.fillStyle = col; c.beginPath(); c.arc(bx, 0, r * .76, 0, 7); c.fill(); tjEmblem(c, w, bx, 0, r * .62, true);
+}
+// Muster auf Pulli und Hose
+function tjPattern(c, w, x, y, b, h, t) {
+    const [, , hi, acc] = TJ_COLORS[w]; c.fillStyle = hi; c.strokeStyle = hi; c.lineWidth = 2;
+    if (w === 0) for (let i = 0; i < 5; i++) tjEmblem(c, 0, x + b * (i + .5) / 5, y + (i % 2 ? h * .72 : h * .3), 3.4);
+    else if (w === 1) for (let i = 0; i < 6; i++) { c.globalAlpha = .5 + .5 * Math.abs(Math.sin(t * 3 + i)); tjEmblem(c, 1, x + b * (i + .5) / 6, y + (i % 2 ? h * .75 : h * .28), 2.6); c.globalAlpha = 1; }
+    else if (w === 2) { c.fillStyle = '#6b2a06'; c.fillRect(x, y, b * .3, h); c.fillRect(x + b * .7, y, b * .3, h); c.strokeStyle = acc; c.lineWidth = 1.4; c.beginPath(); for (let i = 0; i < 9; i++) { c.moveTo(x + i * b / 8, y + h); c.lineTo(x + i * b / 8, y + h - 4); } c.stroke(); }
+    else if (w === 3) { c.strokeStyle = '#fff'; c.beginPath(); for (let i = 0; i <= 8; i++) c.lineTo(x + i * b / 8, y + h * (i % 2 ? .62 : .32)); c.stroke(); }
+    else if (w === 4) { [['#ff8a1f', 1], ['#ffc21a', .6]].forEach(([f, k]) => { c.fillStyle = f; c.beginPath(); c.moveTo(x, y + h + 1); for (let i = 0; i < 6; i++) { const u = x + i * b / 6; c.lineTo(u + b / 12, y + h - h * k * (.75 + .2 * Math.sin(t * 9 + i * 2))); c.lineTo(u + b / 6, y + h - h * .12); } c.lineTo(x + b, y + h + 1); c.fill(); }); }
+    else { c.fillStyle = '#f4eaff'; c.fillRect(x, y + h * .1, b, h * .2); c.fillStyle = acc; [.12, .3, .82].forEach((q, i) => { c.globalAlpha = Math.sin(t * 6 + i * 2) > 0 ? 1 : .45; c.fillRect(x + b * q, y + h * .5, 4, 3.4); c.globalAlpha = 1; }); }
+}
+// Ein Teil allein, für Album und Auswahl (Platz etwa 60 × 60, Ursprung in der Mitte)
+function tjItem(c, k, w, t) {
+    const ink = TJ_INK, [, col] = TJ_COLORS[w]; c.save(); c.lineJoin = c.lineCap = 'round';
+    const form = path => { c.strokeStyle = ink; c.lineWidth = 5; path(); c.stroke(); c.fillStyle = col; c.fill(); };
+    if (k === 'hat') { c.translate(w === 0 ? -1 : w === 5 ? 0 : 1, w === 1 ? 21 : w === 5 ? 6 : 14); c.scale(w === 2 ? .74 : .88, w === 2 ? .84 : .88); tjHat(c, w, t); }
+    else if (k === 'shoes') { c.scale(1.35, 1.35); c.save(); c.translate(-6, 5); tjShoe(c, w, t); c.restore(); c.translate(3, 13); tjShoe(c, w, t); }
+    else if (k === 'gloves') { c.scale(1.45, 1.45); c.save(); c.translate(-7, 5); tjGlove(c, w, t); c.restore(); c.translate(9, -2); tjGlove(c, w, t + 1); }
+    else if (k === 'belt') { c.rotate(-.12); tjBelt(c, w, 52, 13, 0); }
+    else if (k === 'shirt') {
+        form(() => { c.beginPath(); c.moveTo(-9, -21); c.quadraticCurveTo(0, -14, 9, -21); c.lineTo(17, -18); c.lineTo(28, 1); c.lineTo(18, 7); c.lineTo(15, 1); c.lineTo(15, 22); c.lineTo(-15, 22); c.lineTo(-15, 1); c.lineTo(-18, 7); c.lineTo(-28, 1); c.lineTo(-17, -18); c.closePath(); });
+        c.save(); c.beginPath(); c.rect(-15, 5, 30, 17); c.clip(); tjPattern(c, w, -15, 6, 30, 16, t); c.restore(); c.fillStyle = ink; c.globalAlpha = .22; c.beginPath(); c.arc(0, -4, 11, 0, 7); c.fill(); c.globalAlpha = 1; tjEmblem(c, w, 0, -4, 9);
+    } else {
+        form(() => { c.beginPath(); c.moveTo(-16, -22); c.lineTo(16, -22); c.lineTo(19, 22); c.lineTo(4, 22); c.lineTo(0, -4); c.lineTo(-4, 22); c.lineTo(-19, 22); c.closePath(); });
+        c.save(); c.clip(); tjPattern(c, w, -20, 5, 40, 17, t); c.restore(); tjBelt(c, w, 31, 5, 0); c.restore(); c.save(); c.translate(0, -20); c.fillStyle = ink; c.fillRect(-17, -4, 34, 6);
+    }
+    c.restore();
+}
+function tjCanvas(cv) {
+    // data-fest="Breite×Höhe": feste Größe in hoher Auflösung, für den Ausdruck
+    const fest = cv.dataset.fest ? cv.dataset.fest.split('x').map(Number) : null;
+    const k = fest ? 4 : Math.min(2, window.devicePixelRatio || 1), w = fest ? fest[0] : cv.clientWidth || 60, h = fest ? fest[1] : cv.clientHeight || 60, W = Math.round(w * k), H = Math.round(h * k);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+    const c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, w, h); return [c, w, h];
+}
+// Bild eines Teils; dunkel = geheimnisvoller Schattenriss, solange es noch fehlt
+function tjItemIcon(cv, k, w, dunkel) {
+    const [c, W, H] = tjCanvas(cv), z = Math.min(W, H) / 62;
+    c.save(); c.translate(W / 2, H / 2); c.scale(z, z); tjItem(c, k, w, 1); c.restore();
+    if (dunkel) { c.globalCompositeOperation = 'source-atop'; c.fillStyle = dunkel; c.fillRect(0, 0, W, H); c.globalCompositeOperation = 'source-over'; }
+}
+const tjFullSet = wear => { const w = wear && wear.shoes; return w !== undefined && TJ_SLOTS.every(([k]) => wear[k] === w) ? w : -1; };
+
+// Die Spielfigur: eine Taste mit Beinen und Schal, darüber die Kleidung
 function tjHero(c, p) {
-    const { t, on, duck, vy, letter, mood, run, typing } = p, wear = p.wear || {};
+    const { t, on, duck, vy, letter, mood, run, typing } = p, wear = p.wear || {}, voll = tjFullSet(wear);
     const has = k => wear[k] !== undefined, col = k => TJ_COLORS[wear[k]][1], hi = k => TJ_COLORS[wear[k]][2];
     const st = run && on ? Math.sin(t * 17) : 0, ct = run && on ? Math.cos(t * 17) : 0;
-    const ink = '#2a1f4d', bodyH = duck ? 22 : 37, leg = duck ? 5 : 15;
+    const ink = TJ_INK, bodyH = duck ? 22 : 41, leg = duck ? 5 : 16, w = duck ? 50 : 45;
     const bob = run && on && !duck ? Math.abs(ct) * 2.5 : (on ? Math.sin(t * 3) * .8 : 0);
     const hop = typing ? -Math.max(0, typing) * 9 : 0;
     c.save(); c.translate(0, hop);
+    // Komplettes Set: Leuchten um die Figur
+    if (voll >= 0) { const g = c.createRadialGradient(0, -34, 14, 0, -34, 66); const a = .55 + .15 * Math.sin(t * 4); c.save(); g.addColorStop(0, TJ_COLORS[voll][3]); g.addColorStop(1, 'rgba(255,255,255,0)'); c.globalAlpha = a; c.fillStyle = g; c.fillRect(-70, -104, 140, 140); c.restore(); }
     if (duck) c.rotate(-.05); else if (!on) c.rotate(vy < 0 ? -.12 : .1);
-    // Schal
-    const wy = -leg - bodyH * .5 - bob;
-    c.fillStyle = '#e5383b'; c.beginPath(); c.moveTo(-17, wy - 4);
-    for (let i = 1; i <= 5; i++) c.lineTo(-17 - i * 8, wy - 5 + Math.sin(t * 12 - i * .9) * i * 1.3 + (on ? 0 : (vy > 0 ? -i * 2.6 : i * 2)));
-    for (let i = 5; i >= 0; i--) c.lineTo(-17 - i * 8, wy + 4 + Math.sin(t * 12 - i * .9) * i * 1.3 + (on ? 0 : (vy > 0 ? -i * 2.6 : i * 2)) - i * .3);
-    c.fill();
-    const glove = (x, y) => { c.fillStyle = ink; c.beginPath(); c.arc(x, y, 7.2, 0, 7); c.fill(); c.fillStyle = col('gloves'); c.beginPath(); c.arc(x, y, 5.2, 0, 7); c.fill(); c.fillStyle = hi('gloves'); c.beginPath(); c.arc(x - 1.5, y - 1.8, 1.9, 0, 7); c.fill(); };
-    if (has('gloves')) glove(run && on && !duck ? 20 - st * 5 : 23, -leg - bob - bodyH * .28 + (on ? 0 : -10));   // hintere Hand
+    const wy = -leg - bodyH * .5 - bob, luft = i => on ? 0 : (vy > 0 ? -i * 2.6 : i * 2), wave = i => Math.sin(t * 12 - i * .9) * i * 1.3 + luft(i);
+    if (voll >= 0) {                  // Umhang
+        const cape = (e, f) => { c.fillStyle = f; c.beginPath(); c.moveTo(-10, wy - 6 - e); for (let i = 1; i <= 5; i++) c.lineTo(-14 - i * 9 - (i === 5 ? e : 0), wy - 6 - e + wave(i) * .8); for (let i = 5; i >= 1; i--) c.lineTo(-12 - i * 9 - (i === 5 ? e : 0), wy + (duck ? 9 : 22) + e + wave(i) * .9 + (i % 2 ? 0 : -3)); c.lineTo(-10, wy + (duck ? 8 : 18) + e); c.closePath(); c.fill(); };
+        cape(2.5, ink); cape(0, TJ_COLORS[voll][1]); c.save(); c.translate(-41, wy + (duck ? 1 : 7) + wave(3) * .85); tjEmblem(c, voll, 0, 0, duck ? 5 : 9); c.restore();
+    } else {                          // Schal
+        c.fillStyle = '#e5383b'; c.beginPath(); c.moveTo(-17, wy - 4);
+        for (let i = 1; i <= 5; i++) c.lineTo(-17 - i * 8, wy - 5 + wave(i)); for (let i = 5; i >= 0; i--) c.lineTo(-17 - i * 8, wy + 4 + wave(i) - i * .3);
+        c.fill();
+    }
+    const glove = (x, y, z) => { c.save(); c.translate(x, y); if (duck) c.scale(.7, .7); tjGlove(c, wear.gloves, t + z); c.restore(); };
+    if (has('gloves')) glove(run && on && !duck ? 25 - st * 5 : 27, -leg - bob - bodyH * .3 + (on ? 0 : -12), 1);   // hintere Hand
     // Beine
-    c.strokeStyle = ink; c.lineCap = 'round';
+    c.lineCap = 'round';
     const foot = (hx, a, up) => {
         const fx = hx + a * 13, fy = -3 - up;
-        const bein = (w, f, e) => { c.strokeStyle = f; c.lineWidth = w; c.beginPath(); c.moveTo(hx, -leg - 2); c.quadraticCurveTo(hx + a * 9 + 3, -leg * .5 - up * .4, fx, fy - e); c.stroke(); };
-        bein(has('pants') ? 11 : 5.5, ink, 0); if (has('pants')) bein(7, col('pants'), 1);
-        const g = has('shoes') ? 1.5 : 0;
-        c.fillStyle = ink; tjRR(c, fx - 6 - g, fy - 5 - g * 1.6, 17 + g * 2, 9.5 + g * 1.6, 5); c.fill();
-        c.fillStyle = has('shoes') ? col('shoes') : '#fff'; tjRR(c, fx - 4 - g, fy - 3 - g * 1.6, 13 + g * 2, 5.5 + g * 1.6, 3.5); c.fill();
-        if (has('shoes')) { c.fillStyle = '#fff'; c.fillRect(fx - 4 - g, fy + 1, 13 + g * 2, 2.2); c.fillRect(fx + 1, fy - 4, 2, 3.2); }
+        const bein = (lw, f, e) => { c.strokeStyle = f; c.lineWidth = lw; c.beginPath(); c.moveTo(hx, -leg - 2); c.quadraticCurveTo(hx + a * 9 + 3, -leg * .5 - up * .4, fx, fy - e); c.stroke(); };
+        bein(has('pants') ? 14 : 5.5, ink, 0); if (has('pants')) { bein(10, col('pants'), 1); bein(3, hi('pants'), 1); }
+        if (has('shoes')) { c.save(); c.translate(fx, fy + 3); if (duck) c.scale(.85, .7); tjShoe(c, wear.shoes, t, run && !duck); c.restore(); }
+        else { c.fillStyle = ink; tjRR(c, fx - 6, fy - 5, 17, 9.5, 5); c.fill(); c.fillStyle = '#fff'; tjRR(c, fx - 4, fy - 3, 13, 5.5, 3.5); c.fill(); }
     };
     if (duck) { foot(-9, -.2, 0); foot(8, .5, 0); }
-    else if (on) { foot(-7, -st, Math.max(0, ct) * 7); foot(7, st, Math.max(0, -ct) * 7); }
-    else { foot(-8, vy < 0 ? -.9 : -.3, 5); foot(8, vy < 0 ? .6 : .9, vy < 0 ? 8 : 2); }
+    else if (on) { foot(-8, -st, Math.max(0, ct) * 7); foot(8, st, Math.max(0, -ct) * 7); }
+    else { foot(-9, vy < 0 ? -.9 : -.3, 5); foot(9, vy < 0 ? .6 : .9, vy < 0 ? 8 : 2); }
     // Körper
     c.translate(0, -leg - bob);
-    const w = duck ? 50 : 43;
     c.fillStyle = ink; tjRR(c, -w / 2 - 2.5, -bodyH - 2.5, w + 5, bodyH + 5, 11); c.fill();
     c.fillStyle = '#e8a200'; tjRR(c, -w / 2, -bodyH, w, bodyH, 9); c.fill();
     c.fillStyle = '#ffd23f'; tjRR(c, -w / 2 + 2.5, -bodyH, w - 5, bodyH - 5.5, 8); c.fill();
     c.fillStyle = '#fff0a8'; tjRR(c, -w / 2 + 7, -bodyH + 2, w - 14, 4, 2); c.fill();
-    // Pulli, Hosenbund, Gürtel
-    const mitte = -bodyH * .5 + (duck ? 5 : 2), teil = (y, h, f, rad) => { c.save(); tjRR(c, -w / 2, -bodyH, w, bodyH, 9); c.clip(); c.fillStyle = f; c.fillRect(-w / 2, y, w, h); if (rad) rad(); c.restore(); };
-    if (has('shirt')) teil(mitte, -mitte, col('shirt'), () => { c.fillStyle = hi('shirt'); c.fillRect(-w / 2, mitte + (duck ? 4 : 7), w, duck ? 2 : 3); });
-    if (has('pants')) teil(duck ? -3 : -6, 7, col('pants'));
-    if (has('belt')) {
-        const gy = duck ? -6 : -9.5, gh = duck ? 4 : 6;
-        c.fillStyle = ink; c.fillRect(-w / 2 - 1.5, gy - 1, w + 3, gh + 2); c.fillStyle = col('belt'); c.fillRect(-w / 2 - .5, gy, w + 1, gh);
-        c.fillStyle = ink; tjRR(c, 1, gy - 2.5, 12, gh + 5, 2.5); c.fill(); c.fillStyle = '#ffe58a'; tjRR(c, 2.8, gy - .8, 8.4, gh + 1.6, 1.5); c.fill(); c.fillStyle = col('belt'); c.fillRect(5, gy + 1, 4, gh - 2);
-    }
-    c.fillStyle = '#e5383b'; tjRR(c, -w / 2 - 1.5, -bodyH * .5 + (duck ? 3 : 0), w + 3, 6.5, 3); c.fill();
+    // Kleidung sitzt außen auf der Taste und trägt etwas auf
+    const mitte = -bodyH * .5 + (duck ? 4 : 1), stoff = (k, y, h, r) => { c.fillStyle = ink; tjRR(c, -w / 2 - 5, y - 2, w + 10, h + 4, r + 2); c.fill(); c.save(); tjRR(c, -w / 2 - 3, y, w + 6, h, r); c.clip(); c.fillStyle = col(k); c.fillRect(-w / 2 - 3, y, w + 6, h); tjPattern(c, wear[k], -w / 2 - 3, y, w + 6, h, t); c.restore(); };
+    if (has('pants')) stoff('pants', duck ? -4 : -7, duck ? 5 : 9, 4);
+    if (has('shirt')) stoff('shirt', mitte, -mitte - (duck ? 2 : 4), 5);
+    if (has('belt')) { c.save(); c.translate(0, duck ? -3 : -5); tjBelt(c, wear.belt, w + 6, duck ? 4 : 6.5, 11); c.restore(); }
+    if (voll < 0 || duck) { c.fillStyle = '#e5383b'; tjRR(c, -w / 2 - 1.5, -bodyH * .5 + (duck ? 1 : -3), w + 3, 6.5, 3); c.fill(); }
+    else { c.fillStyle = ink; tjRR(c, -w / 2 - 4, -bodyH * .5 - 4, w + 8, 8, 4); c.fill(); c.fillStyle = TJ_COLORS[voll][3]; tjRR(c, -w / 2 - 2, -bodyH * .5 - 2.2, w + 4, 4.4, 2.2); c.fill(); }
     // Augen
     const ey = -bodyH + (duck ? 9 : 11.5), blink = (t % 3.4) < .12;
     [2, 14].forEach(ex => {
         c.fillStyle = '#fff'; c.beginPath(); c.ellipse(ex, ey, 5.4, blink ? 1 : 6.2, 0, 0, 7); c.fill();
         if (!blink) { c.fillStyle = ink; c.beginPath(); c.arc(ex + 1.8, ey + (typing !== undefined ? 1.6 : 0), 2.7, 0, 7); c.fill(); }
     });
-    if (mood === 'ouch') { c.strokeStyle = ink; c.lineWidth = 2; c.beginPath(); c.arc(9, ey + 11, 3, 0, 7); c.stroke(); }
-    if (!duck) { c.fillStyle = ink; c.font = '700 13px ' + TJ_FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letter, -13, -bodyH + 11); }
+    if (mood === 'ouch') { c.strokeStyle = ink; c.lineWidth = 2; c.beginPath(); c.arc(9, ey + 9, 3, 0, 7); c.stroke(); }
+    // Erreichtes Level: auf der Stirn, mit Kopfbedeckung als Startnummer auf der Brust (siehe unten)
+    const zahl = (x, y, z) => { c.fillStyle = ink; c.font = '700 ' + (String(letter).length > 1 ? z * .78 : z) + 'px ' + TJ_FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(letter, x, y); };
+    if (!duck && !has('hat')) zahl(-13, -bodyH + 12, 17);
     // Arm
-    const ay = -bodyH * .28, hx = typing !== undefined ? 15 : run && on ? 6 + st * 11 : 10, hy = ay + (typing !== undefined ? (typing > .3 ? 5 : 0) : on ? 5 : -8);
-    const arm = (lw, f) => { c.strokeStyle = f; c.lineWidth = lw; c.beginPath(); c.moveTo(-5, ay); c.lineTo(hx, hy); c.stroke(); };
-    arm(has('shirt') ? 10 : 4.5, ink); if (has('shirt')) arm(6, hi('shirt'));
-    if (has('gloves')) glove(hx + 2, hy);
+    const ay = -bodyH * .3, hx = typing !== undefined ? 15 : run && on ? 6 + st * 11 : 10, hy = ay + (typing !== undefined ? (typing > .3 ? 5 : 0) : on ? 5 : -10);
+    const arm = (lw, f) => { c.strokeStyle = f; c.lineWidth = lw; c.beginPath(); c.moveTo(-7, ay); c.lineTo(hx, hy); c.stroke(); };
+    arm(has('shirt') ? 12 : 4.5, ink); if (has('shirt')) { arm(8, col('shirt')); arm(2.6, hi('shirt')); }
+    if (has('gloves')) glove(hx + 3, hy, 0);
+    if (!duck && has('hat')) { c.fillStyle = ink; c.beginPath(); c.arc(-14, -13, 10, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(-14, -13, 7.8, 0, 7); c.fill(); zahl(-14, -12.5, 13); }
     // Kopfbedeckung (beim Ducken etwas zusammengedrückt)
-    if (has('hat')) { c.save(); c.translate(0, -bodyH + (duck ? 3 : 1)); if (duck) c.scale(1.05, .5); tjHat(c, wear.hat, ink); c.restore(); }
+    if (has('hat')) { c.save(); c.translate(0, -bodyH + (duck ? 3 : 2)); if (duck) c.scale(1, .36); tjHat(c, wear.hat, t); c.restore(); }
     c.restore();
 }
-// Figur in ein eigenes Bild zeichnen (Garderobe, Auswahl); mit t läuft sie auf der Stelle
-function tjPortrait(cv, wear, letter, zoom, t) {
-    const k = Math.min(2, window.devicePixelRatio || 1), w = cv.clientWidth || 90, h = cv.clientHeight || 90, W = Math.round(w * k), H = Math.round(h * k);
-    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
-    const c = cv.getContext('2d'); c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, w, h); c.translate(w / 2 + 2 * zoom, h - (t === undefined ? 7 : h * .14)); c.scale(zoom, zoom);
-    tjHero(c, { t: t === undefined ? 1 : t, on: true, duck: false, vy: 0, letter, mood: '', run: t !== undefined, wear });
+// Figur in ein eigenes Bild zeichnen (Garderobe, Auswahl); mit t läuft sie auf der Stelle, strahl = Farbe des Sets
+function tjPortrait(cv, wear, letter, zoom, t, strahl, ride) {
+    const [c, w, h] = tjCanvas(cv), mx = w / 2 + 10 * zoom;
+    if (strahl !== undefined) {       // drehende Strahlen hinter der Figur
+        const u = (t || 0) * .5; c.fillStyle = TJ_COLORS[strahl][1]; c.fillRect(0, 0, w, h); c.fillStyle = TJ_COLORS[strahl][2]; c.globalAlpha = .55;
+        for (let i = 0; i < 10; i++) { const a = u + i * Math.PI / 5; c.beginPath(); c.moveTo(w / 2, h * .55); c.lineTo(w / 2 + Math.cos(a) * (w + h), h * .55 + Math.sin(a) * (w + h)); c.lineTo(w / 2 + Math.cos(a + .31) * (w + h), h * .55 + Math.sin(a + .31) * (w + h)); c.fill(); }
+        c.globalAlpha = 1; for (let i = 0; i < 9; i++) { const q = (u * .9 + tjHash(i * 3)) % 1; c.globalAlpha = 1 - q; tjEmblem(c, strahl, w * tjHash(i + 5), h * (1 - q), 4 + 5 * tjHash(i + 40)); } c.globalAlpha = 1;
+    }
+    c.translate(mx, h - (t === undefined ? 5 : h * .1)); c.scale(zoom, zoom);
+    const p = { t: t === undefined ? 1 : t, on: true, duck: false, vy: 0, letter, mood: '', run: t !== undefined, wear };
+    if (ride !== undefined) { c.translate(-8, tjFlies(ride) ? -16 : 0); tjRider(c, ride, p); } else tjHero(c, p);
+}
+
+// ─── Begleiter: Belohnung für 100 % im ganzen Set, gilt nur für das laufende Level ───
+const TJ_RIDES = [
+    { name: 'Dino', satz: 'Du reitest auf einem Dino' }, { name: 'Zauberbesen', satz: 'Du fliegst auf einem Zauberbesen' }, { name: 'Pferd', satz: 'Du reitest auf einem Pferd' },
+    { name: 'Eisbär', satz: 'Du reitest auf einem Eisbären' }, { name: 'Drache', satz: 'Du fliegst auf einem Drachen' }, { name: 'Rakete', satz: 'Du fliegst in einer Rakete' }
+];
+const TJ_SEAT = [35, 13, 43, 38, 27, 17];   // Sitzhöhe über dem Boden
+function tjRide(c, w, t, run, front) {      // front: 0 = hinter der Figur, 1 = vor der Figur
+    const ink = TJ_INK, g = run ? t * 15 : 0; c.lineJoin = c.lineCap = 'round';
+    const both = (f, k, lw = 2.8) => { c.beginPath(); k(); c.fillStyle = f; c.fill(); c.strokeStyle = ink; c.lineWidth = lw; c.stroke(); };
+    const leg = (x, y, l, ph, col, huf, b = 9) => { const a = run ? Math.sin(g + ph) * .65 : 0; c.save(); c.translate(x, y); c.rotate(a); c.strokeStyle = ink; c.lineWidth = b + 5; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, l - 3); c.stroke(); c.strokeStyle = col; c.lineWidth = b; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, l - 4); c.stroke(); c.strokeStyle = huf; c.lineWidth = b; c.beginPath(); c.moveTo(0, l - 3); c.lineTo(2, l - 3); c.stroke(); c.restore(); };
+    const eye = (x, y, r = 4) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.strokeStyle = ink; c.lineWidth = 1.6; c.stroke(); c.fillStyle = ink; c.beginPath(); c.arc(x + r * .3, y, r * .5, 0, 7); c.fill(); };
+    const nick = run ? Math.sin(g) * 2 : 0;
+    if (w === 0) {                    // Dino
+        const col = '#86d63c', dk = '#5fae22';
+        if (!front) { leg(-12, -20, 20, 3.1, dk, '#f6ffd0', 11); leg(17, -20, 20, 0, dk, '#f6ffd0', 11); both(col, () => { c.moveTo(-18, -38); c.quadraticCurveTo(-48, -34, -66, -52 + nick); c.quadraticCurveTo(-54, -14, -14, -14); c.closePath(); }); c.fillStyle = '#ff8a3d'; c.strokeStyle = ink; c.lineWidth = 2.4; [[-55, -43], [-43, -38]].forEach(([x, y]) => { c.beginPath(); c.moveTo(x - 7, y + 4); c.lineTo(x - 3, y - 9); c.lineTo(x + 6, y + 3); c.closePath(); c.fill(); c.stroke(); }); return; }
+        both(col, () => { c.moveTo(-30, -26); c.quadraticCurveTo(-26, -42, 0, -37); c.quadraticCurveTo(22, -36, 28, -58 + nick); c.quadraticCurveTo(31, -78 + nick, 50, -77 + nick); c.quadraticCurveTo(72, -76 + nick, 72, -64 + nick); c.quadraticCurveTo(71, -54 + nick, 50, -54 + nick); c.quadraticCurveTo(46, -14, 6, -11); c.quadraticCurveTo(-26, -10, -30, -26); });
+        both('#f6ffd0', () => c.ellipse(16, -20, 17, 8, -.25, 0, 7), .01); c.beginPath(); c.moveTo(70, -61 + nick); c.quadraticCurveTo(60, -57 + nick, 53, -61 + nick); c.strokeStyle = ink; c.lineWidth = 2.2; c.stroke(); eye(50, -68 + nick, 4.8); c.fillStyle = ink; c.beginPath(); c.arc(67, -69 + nick, 1.4, 0, 7); c.fill();
+        leg(-15, -18, 18, 0, col, '#f6ffd0', 12); leg(20, -18, 18, 3.1, col, '#f6ffd0', 12);
+    } else if (w === 1) {             // Zauberbesen
+        c.save(); c.translate(0, -11); c.rotate(-.1 + Math.sin(t * 5) * .03);
+        if (!front) { for (let i = 0; i < 7; i++) { const q = (t * 1.6 + i / 7) % 1; c.globalAlpha = 1 - q; tjEmblem(c, 1, -62 - q * 62, Math.sin(i * 5 + t * 3) * 13, 7 * (1 - q * .5)); } c.globalAlpha = 1; c.restore(); return; }
+        both('#f0b545', () => { c.moveTo(-30, -6); c.quadraticCurveTo(-52, -18, -74, -13); c.lineTo(-69, -4); c.lineTo(-78, 1); c.lineTo(-69, 6); c.lineTo(-73, 14); c.quadraticCurveTo(-50, 18, -30, 6); c.closePath(); });
+        c.strokeStyle = '#b87a1c'; c.lineWidth = 2; c.beginPath(); [-6, 0, 6].forEach(y => { c.moveTo(-36, y * .5); c.lineTo(-64, y); }); c.stroke();
+        c.strokeStyle = ink; c.lineWidth = 11; c.beginPath(); c.moveTo(-30, 0); c.quadraticCurveTo(20, 4, 62, -7); c.stroke(); c.strokeStyle = '#a5662c'; c.lineWidth = 6; c.stroke();
+        both('#2f55e8', () => { c.rect(-36, -7.5, 9, 15); }); tjEmblem(c, 1, 62, -8, 9 + Math.sin(t * 6)); c.restore();
+    } else if (w === 2) {             // Pferd
+        const col = '#a8642f', dk = '#7c4520', hu = '#3b2417';
+        if (!front) { leg(-20, -26, 26, 2.2, dk, hu, 8); leg(22, -26, 26, .6, dk, hu, 8); both(hu, () => { c.moveTo(-34, -42); c.quadraticCurveTo(-56, -46 - nick, -66, -24 + nick * 2); c.quadraticCurveTo(-54, -26, -50, -16); c.quadraticCurveTo(-44, -30, -32, -30); c.closePath(); }); return; }
+        both(col, () => { c.moveTo(-37, -34); c.quadraticCurveTo(-34, -52, -8, -46); c.quadraticCurveTo(16, -44, 26, -58 + nick); c.lineTo(40, -82 + nick); c.lineTo(44, -92 + nick); c.lineTo(50, -83 + nick); c.quadraticCurveTo(62, -76 + nick, 73, -60 + nick); c.quadraticCurveTo(75, -51 + nick, 64, -52 + nick); c.lineTo(50, -59 + nick); c.quadraticCurveTo(44, -40, 36, -30); c.quadraticCurveTo(22, -18, -18, -20); c.quadraticCurveTo(-37, -21, -37, -34); });
+        both(hu, () => { c.moveTo(45, -86 + nick); c.quadraticCurveTo(26, -90 + nick, 24, -70 + nick); c.quadraticCurveTo(12, -68, 13, -52); c.quadraticCurveTo(26, -48, 32, -62 + nick); c.quadraticCurveTo(36, -74 + nick, 45, -80 + nick); c.closePath(); }, 2);
+        eye(53, -72 + nick, 3.8); c.fillStyle = hu; c.beginPath(); c.arc(68, -58 + nick, 1.7, 0, 7); c.fill(); c.strokeStyle = '#e2601a'; c.lineWidth = 3; c.beginPath(); c.moveTo(61, -72 + nick); c.lineTo(57, -56 + nick); c.moveTo(58, -61 + nick); c.quadraticCurveTo(40, -46, 14, -50); c.stroke();
+        both('#e2601a', () => { c.moveTo(-18, -47); c.lineTo(15, -47); c.lineTo(12, -28); c.lineTo(-15, -28); c.closePath(); }); tjEmblem(c, 2, -2, -37, 6.5);
+        leg(-25, -24, 24, 0, col, hu, 9); leg(26, -26, 26, 3.4, col, hu, 9);
+    } else if (w === 3) {             // Eisbär
+        const col = '#ffffff', dk = '#cfe3f2', kr = '#5a7690';
+        if (!front) { leg(-22, -20, 20, 3.1, dk, kr, 13); leg(20, -20, 20, 0, dk, kr, 13); return; }
+        both(col, () => c.arc(-45, -34, 6, 0, 7)); both(col, () => c.ellipse(-4, -28, 42, 19, 0, 0, 7)); both(col, () => c.arc(33, -61 + nick, 6.5, 0, 7)); both(col, () => c.arc(51, -61 + nick, 6.5, 0, 7));
+        both(col, () => { c.ellipse(43, -46 + nick, 19, 17, 0, 0, 7); }); both(dk, () => c.ellipse(57, -41 + nick, 10, 7.5, 0, 0, 7)); c.fillStyle = ink; c.beginPath(); c.ellipse(64, -44 + nick, 4, 3.2, 0, 0, 7); c.fill(); eye(47, -51 + nick, 4);
+        c.strokeStyle = ink; c.lineWidth = 11; c.beginPath(); c.moveTo(24, -41); c.quadraticCurveTo(30, -26, 42, -28); c.stroke(); c.strokeStyle = '#16a9d6'; c.lineWidth = 6.5; c.stroke();
+        both('#16a9d6', () => { c.moveTo(-20, -46); c.lineTo(13, -46); c.lineTo(10, -26); c.lineTo(-17, -26); c.closePath(); }); tjEmblem(c, 3, -3.5, -36, 6.5);
+        leg(-26, -18, 18, 0, col, kr, 14); leg(24, -18, 18, 3.1, col, kr, 14);
+    } else if (w === 4) {             // Drache
+        const col = '#e8372c', bauch = '#ffcf5c', fl = Math.sin(t * 9);
+        const wing = (x, f) => both(f, () => { c.moveTo(x, -27); c.quadraticCurveTo(x - 20, -52 - fl * 22, x - 50, -48 - fl * 30); c.quadraticCurveTo(x - 41, -36 - fl * 18, x - 43, -25 - fl * 12); c.quadraticCurveTo(x - 31, -29 - fl * 8, x - 26, -17 - fl * 5); c.quadraticCurveTo(x - 18, -23, x + 10, -17); c.closePath(); });
+        if (!front) { both(col, () => { c.moveTo(-24, -26); c.quadraticCurveTo(-52, -26, -70, -10 + fl * 4); c.lineTo(-86, -18 + fl * 5); c.lineTo(-80, 2 + fl * 4); c.quadraticCurveTo(-50, 4, -18, -6); c.closePath(); }); wing(14, '#a81d22'); return; }
+        both(col, () => { c.moveTo(-32, -14); c.quadraticCurveTo(-22, -34, 6, -27); c.quadraticCurveTo(26, -27, 32, -46); c.quadraticCurveTo(38, -66, 56, -64); c.quadraticCurveTo(76, -61, 80, -48); c.quadraticCurveTo(76, -39, 56, -42); c.quadraticCurveTo(50, -4, 10, -1); c.quadraticCurveTo(-24, 1, -32, -14); });
+        both(bauch, () => { c.moveTo(-18, -6); c.quadraticCurveTo(22, -8, 44, -33); c.quadraticCurveTo(42, -5, 10, -3); c.quadraticCurveTo(-8, -2, -18, -6); }, 1.4);
+        both('#fff0c9', () => { c.moveTo(45, -62); c.quadraticCurveTo(36, -72, 27, -72); c.quadraticCurveTo(32, -60, 41, -55); c.closePath(); }, 2.2); eye(58, -54, 4.8); c.fillStyle = ink; c.beginPath(); c.arc(74, -52, 1.7, 0, 7); c.fill();
+        c.save(); c.translate(80, -44); c.rotate(Math.PI); tjFlame(c, 0, 0, 24 + 8 * Math.sin(t * 7), 13, t, ['#ff5a1a', '#ffc21a', '#fff3b0']); c.restore(); wing(-4, '#ff7a3d');
+    } else {                          // Rakete
+        c.save(); c.translate(0, -8); c.rotate(Math.sin(t * 4) * .02);
+        if (!front) { tjFlame(c, -52, -6, 58, 27, t, ['#4ff5e2', '#a9fff6', '#ffffff']); both('#ff5fa2', () => { c.moveTo(-26, -20); c.lineTo(-62, -44); c.lineTo(-56, -14); c.closePath(); }); both('rgba(190,245,255,.4)', () => { c.moveTo(-26, -22); c.bezierCurveTo(-30, -100, 40, -100, 36, -22); c.closePath(); }, 2.4); c.restore(); return; }
+        both('#ff5fa2', () => { c.moveTo(-24, 6); c.lineTo(-60, 30); c.lineTo(-56, 2); c.closePath(); }); both('#8a83a6', () => c.rect(-60, -17, 11, 23));
+        both('#f4eaff', () => { c.moveTo(-52, -22); c.quadraticCurveTo(10, -36, 50, -24); c.quadraticCurveTo(76, -16, 86, -5); c.quadraticCurveTo(74, 6, 48, 13); c.quadraticCurveTo(10, 24, -52, 11); c.closePath(); });
+        both('#8432ec', () => { c.moveTo(56, -22); c.quadraticCurveTo(78, -14, 86, -5); c.quadraticCurveTo(76, 5, 56, 11); c.quadraticCurveTo(62, -5, 56, -22); });
+        c.fillStyle = '#8432ec'; c.fillRect(-42, -21.5, 8, 32.5); [[-14, -4], [14, -4]].forEach(([x, y]) => both('#4ff5e2', () => c.arc(x, y, 8, 0, 7))); tjEmblem(c, 5, 38, -5, 8, true);
+        c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 3; c.beginPath(); c.arc(5, -52, 28, -1, -.2); c.stroke(); c.restore();
+    }
+}
+// Figur mit Begleiter; Ursprung wie bei der Figur am Boden
+function tjRider(c, w, p) {
+    const flug = tjFlies(w), run = p.run || flug, hop = run && !flug ? Math.abs(Math.sin(p.t * 7.5)) * -3 : Math.sin(p.t * 3.4) * 2;
+    c.save(); c.translate(0, hop); tjRide(c, w, p.t, run, 0);
+    c.save(); c.translate(-2, -TJ_SEAT[w] + 13); c.scale(.92, .92); tjHero(c, { ...p, on: true, run: false, duck: false }); c.restore();
+    tjRide(c, w, p.t, run, 1);
+    if (w !== 5 && p.wear && p.wear.shoes !== undefined) { c.save(); c.translate(0, -TJ_SEAT[w] + (w === 1 ? 19 : 17)); c.scale(.85, .85); tjShoe(c, p.wear.shoes, p.t, false); c.restore(); }
+    // Drache und Rakete verdecken die Startnummer der Figur: dort steht sie auf dem Begleiter
+    if (w > 3) { const [x, y] = w === 5 ? [-14, -12] : [26, -15]; c.fillStyle = TJ_INK; c.beginPath(); c.arc(x, y, 11, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, 8.6, 0, 7); c.fill(); c.fillStyle = TJ_INK; c.font = '700 ' + (String(p.letter).length > 1 ? 11 : 14) + 'px ' + TJ_FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.letter, x, y + .5); }
+    c.restore();
 }
 
 function tjObstacle(c, o, S, W, world, t) {
@@ -4217,15 +4415,18 @@ function tjScene(G) {
         c.fillStyle = '#7a4500'; c.font = '700 14px ' + TJ_FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; const F = G.focus.length ? G.focus : G.letters; c.fillText(q.got ? '+10' : F[i % F.length], 0, 0); c.restore();
     });
     // Hindernisse
-    for (const o of L.obs) { if (o.x < cam - 200 || o.x > cam + VW + 300 || (o.dead && o.dead > (o.k === 'bat' ? .8 : .25))) continue; c.save(); c.translate(o.x, o.y); tjObstacle(c, o, S, Q, world, t); c.restore(); }
+    for (const o of L.obs) { if (o.x < cam - 200 || o.x > cam + VW + 300 || (o.dead && o.dead > (o.hit ? .7 : o.k === 'bat' ? .8 : .25))) continue; c.save(); c.translate(o.x, o.y);
+        if (o.hit) { const q = o.dead; c.translate(q * 460, -q * 560 + q * q * 900); c.rotate(q * 7); c.globalAlpha = Math.max(0, 1 - q * 1.4); }
+        tjObstacle(c, o.hit ? { ...o, dead: 0 } : o, S, Q, world, t); c.restore(); }
     // Figur
     if (S.inv <= 0 || Math.floor(t * 14) % 2 || !S.run) {
         c.save(); c.translate(S.x, S.y + (S.on && !S.plat ? 3 : 0));
-        tjHero(c, { t, on: S.on, duck: S.duck, vy: S.vy, run: S.v > 20, letter: G.heroLetter, mood: S.inv > 1.1 ? 'ouch' : '', typing: G.mode === 'task' ? G.tap : undefined, wear: G.wear });
+const pose = { t, on: S.on, duck: S.duck, vy: S.vy, run: S.v > 20, letter: G.heroLetter, mood: S.inv > 1.1 ? 'ouch' : '', typing: G.mode === 'task' ? G.tap : undefined, wear: G.wear };
+        if (S.ride !== undefined) tjRider(c, S.ride, pose); else tjHero(c, pose);
         c.restore();
     }
     // Teilchen
-    G.parts.forEach(p => { c.globalAlpha = Math.max(0, p.l / p.m); c.fillStyle = p.c; c.beginPath(); c.arc(p.x, p.y, p.r, 0, 7); c.fill(); }); c.globalAlpha = 1;
+    G.parts.forEach(p => { c.globalAlpha = Math.max(0, p.l / p.m); c.fillStyle = p.c; if (p.e !== undefined) return tjEmblem(c, p.e, p.x, p.y, p.r * 1.7, true); c.beginPath(); c.arc(p.x, p.y, p.r, 0, 7); c.fill(); }); c.globalAlpha = 1;
     c.restore();
     if (world === 3) { c.fillStyle = 'rgba(255,255,255,.9)'; for (let i = 0; i < 46; i++) { const x = ((tjHash(i) * VW * 1.3 - t * (30 + 40 * tjHash(i + 50)) - cam * .5) % VW + VW) % VW, y = (tjHash(i + 90) * VH + t * (40 + 50 * tjHash(i + 20))) % VH; c.beginPath(); c.arc(x, y, 1.4 + tjHash(i + 7) * 2, 0, 7); c.fill(); } }
     if (world === 4) { for (let i = 0; i < 30; i++) { const x = ((tjHash(i) * VW - cam * .4 + Math.sin(t + i) * 20) % VW + VW) % VW, y = VH - ((tjHash(i + 90) * VH + t * (50 + 60 * tjHash(i + 20))) % VH); c.fillStyle = i % 2 ? '#ffb347' : '#ff7a1a'; c.globalAlpha = .75; c.fillRect(x, y, 3, 3); } c.globalAlpha = 1; }
@@ -4287,6 +4488,7 @@ p{margin:8px 0 0}
 .alt{border:3px solid #221a45;background:#fff;font-weight:700;border-radius:14px;padding:11px 18px;box-shadow:0 5px 0 #221a45}
 .alt:hover{background:#ffeeb0}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
+.card .row{position:sticky;bottom:-23px;background:#fffdf6;margin:12px -8px -14px;padding:10px 8px 18px;z-index:1}
 .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 18px;margin-top:16px;align-items:end}
 label{display:block;font-weight:700;font-size:15px;margin-bottom:5px}
 select{width:100%;height:46px;border:3px solid #221a45;border-radius:12px;background:#fff;padding:0 10px;font-size:16px}
@@ -4339,28 +4541,58 @@ ul{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px}
 .pick{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;margin-top:12px;align-items:stretch}
 .pick>canvas,.ward canvas.fig{position:static;width:100%;height:230px;background:linear-gradient(#8fd6f7 78%,#7ed957 78%);border:3px solid #221a45;border-radius:16px}
 .pick .gear{grid-template-columns:repeat(3,minmax(0,1fr));margin:0}
-.pick .gear canvas{height:68px}
+.pick .gear canvas{height:72px}
 .top2{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center}.top2 .stars{margin:0;font-size:36px}
 .pt{font-weight:700}.pts.full{background:#ffd23f}
-.sw button.try{border-style:dashed}
-.ward{display:grid;grid-template-columns:200px minmax(0,1fr);gap:22px;margin-top:14px;align-items:center}
-.wr{display:grid;grid-template-columns:128px minmax(0,1fr);align-items:center;gap:8px;font-weight:700;font-size:15px}
-.wr+.wr{margin-top:5px}
-.sw{display:flex;gap:6px;flex-wrap:wrap}
-.sw button{width:38px;height:38px;border:3px solid #221a45;border-radius:11px;padding:0;display:grid;place-items:center;background:#fff}
-.sw button svg{width:20px;height:20px;fill:none;stroke:#221a45;stroke-width:2.6;stroke-linecap:round}
-.sw button[aria-pressed=true]{box-shadow:0 0 0 4px #ff6b3d}
-.sw button.no{border-color:#b3abca;background:#efecf6}
-.sw button.no i{display:block;width:13px;height:13px;border-radius:50%}
-.buy{margin-top:10px;font-size:15px}.buy .go{font-size:16px;padding:9px 16px;margin-top:8px}
+.ward{display:grid;grid-template-columns:210px minmax(0,1fr);gap:18px;margin-top:10px;align-items:start}
+.ward canvas.fig{height:250px;display:block}
+.album{display:grid;gap:7px}
+.satz{display:grid;grid-template-columns:112px minmax(0,1fr);gap:8px;align-items:center;border:3px solid #221a45;border-radius:14px;padding:4px 6px 4px 10px;background:linear-gradient(90deg,var(--c) 118px,#fff 118px)}
+.satz>div:first-child{color:#fff;font-weight:700;font-size:14px;line-height:1.15;text-shadow:0 1px 2px rgba(20,12,50,.75)}
+.satz>div:first-child small{display:block;font-size:13px;margin-top:2px}
+.teile{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px}
+.teile button{border:3px solid transparent;border-radius:11px;background:#f1eefa;padding:0;height:54px;position:relative}
+.teile button.da{background:var(--h);border-color:var(--c)}
+.teile button:hover{background:#ffeeb0}
+.teile button[aria-pressed=true]{background:#ffd23f;border-color:#221a45;box-shadow:0 0 0 3px #ff6b3d}
+.teile button.try{border-style:dashed}
+.teile canvas,.beute canvas{position:static;width:100%;height:100%;display:block}
+.buy{margin-top:10px;font-size:15px;line-height:1.35}.buy .go{font-size:16px;padding:9px 14px;margin-top:8px}
+.beute{display:grid;grid-template-columns:132px minmax(0,1fr);gap:14px;margin-top:14px;align-items:center}
+.beute>canvas{height:136px;border:3px solid #221a45;border-radius:16px}
+.beute b{font-size:18px;display:block;line-height:1.2}
+.new p b{display:inline;font-size:inherit}
+.ritt{position:static;display:block;width:100%;height:210px;border:3px solid #221a45;border-radius:16px;margin-top:10px}
+.beute .teile{margin-top:8px;gap:3px}.beute .teile span{height:38px;display:block}
 .type{position:absolute;opacity:0;left:16px;top:80px;width:60px;height:30px;border:0;font-size:16px}
 .touch{position:absolute;left:0;right:0;bottom:12px;display:none;justify-content:space-between;padding:0 14px;pointer-events:none}
 .touch span{background:rgba(255,253,246,.85);border:3px solid #221a45;border-radius:16px;padding:12px 18px;font-weight:700}
 @media(pointer:coarse){.touch{display:flex}}
-@media(max-width:640px){.gear{grid-template-columns:repeat(3,minmax(0,1fr))}.ward{grid-template-columns:minmax(0,1fr)}.ward canvas.fig{width:160px;height:150px;display:block;margin:auto}.pick{grid-template-columns:minmax(0,1fr)}.pick>canvas{width:170px;height:150px;justify-self:center}.wr{grid-template-columns:minmax(0,1fr);gap:3px}.lv{grid-template-columns:repeat(3,minmax(0,1fr))}.card{padding:18px}.set{grid-template-columns:minmax(0,1fr)}.seg{width:max-content}}
+.mob{display:none}
+.touchui .panel{top:var(--vt,0px);bottom:auto;border-top:0;border-bottom:4px solid #221a45;padding:8px 12px 10px;padding-top:calc(8px + env(safe-area-inset-top,0px));transform:translateY(-110%)}
+.touchui .panel.on{transform:none}
+.touchui.typing .hud,.touchui.typing .touch{display:none}
+.touchui .mob{display:block}
+.touchui .meta{gap:2px 12px;font-size:14px;padding-right:54px;min-height:40px;align-content:center}
+.touchui .meta b{font-size:16px}
+.touchui .meta .t{margin-left:0}
+.touchui .bar{height:7px;margin-top:4px}
+.touchui .txt{margin-top:7px;padding:8px 10px}
+.touchui .nx{padding:4px 13px 0}
+.touchui .fin{min-height:22px;margin-top:4px;font-size:14px;font-weight:700}
+.touchui .type{inset:0;width:100%;height:100%;caret-color:transparent;-webkit-user-select:text;user-select:text}
+.touchui #mPause{position:absolute;right:0;top:0;z-index:2;width:42px;height:40px}
+@media(max-height:460px){.touchui .nx{display:none}}
+.touchui .card .row{position:sticky;bottom:-19px;background:#fffdf6;margin:12px -6px -8px;padding:10px 6px 12px;gap:10px;z-index:1}
+.touchui .card .go,.touchui .card .alt{font-size:16px;padding:9px 13px}
+.touchui.dlg .track{display:none}
+.touchui #bk,.touchui .row .src{display:none}
+@media(max-width:640px){.gear{grid-template-columns:repeat(3,minmax(0,1fr))}.ward{grid-template-columns:minmax(0,1fr)}.ward canvas.fig{width:150px;height:150px;margin:auto}.satz{grid-template-columns:minmax(0,1fr);gap:3px;padding:4px 6px 6px;background:linear-gradient(var(--c) 27px,#fff 27px)}.satz>div:first-child{display:flex;justify-content:space-between;padding:1px 3px 3px}.satz>div:first-child small{margin:0}.teile button{height:46px}.beute{grid-template-columns:104px minmax(0,1fr);gap:10px}.beute>canvas{height:120px}.pick{grid-template-columns:minmax(0,1fr)}.pick>canvas{width:170px;height:150px;justify-self:center}.lv{grid-template-columns:repeat(3,minmax(0,1fr))}.card{padding:18px}.set{grid-template-columns:minmax(0,1fr)}.seg{width:max-content}}
+@media(max-width:640px){.ritt{height:150px}.keep .res{display:none}.keep .pick{grid-template-columns:118px minmax(0,1fr);gap:10px;margin-top:10px}.keep .pick>canvas{width:118px;height:auto;min-height:150px}.pick .gear{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.pick .gear canvas{height:38px}.pick .gear button{padding:2px 1px 4px;font-size:12px}.pick .gear button span{hyphens:auto;overflow-wrap:anywhere}.new.keep{padding:10px 12px}.touchui .pick .gear kbd{display:none}}
 @media(max-width:780px){.track{order:9;flex-basis:100%}.pill{font-size:15px;padding:4px 9px}.hud{gap:8px;padding-inline:10px}.hearts svg{width:20px}}
 @media(max-width:430px){.ic{width:36px}.btns{gap:5px}.pill{font-size:13px;padding:4px 7px;gap:4px}.hearts svg{width:16px}.hud{gap:6px}}
-@media(max-height:640px){.pick>canvas{height:196px}.pick .gear canvas{height:46px}.keep .res{display:none}.card{padding:14px 20px}.lv{margin-top:10px}.row{margin-top:12px}.keys{margin-top:10px}}
+@media(max-height:720px){.pick .gear canvas{height:52px}.pick>canvas{height:206px}.teile button{height:47px}.ward canvas.fig{height:220px}.album{gap:5px}}
+@media(max-height:640px){.ritt{height:170px}.pick>canvas{height:196px}.pick .gear canvas{height:46px}.keep .res{display:none}.card{padding:14px 20px}.lv{margin-top:10px}.row{margin-top:12px}.keys{margin-top:10px}}
 `;
 const TJ_ICON = {
     snd: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M17 9l4 6M21 9l-4 6"/></svg>',
@@ -4368,14 +4600,22 @@ const TJ_ICON = {
     pause: '<svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg>',
     full: '<svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
 };
+// Höchstes erreichtes Level (steht als Zahl auf der Figur), auch aus älteren Spielständen
+function tjReached(s) { return String(Math.max(1, +s.open || 1, +s.top || 1, ...Object.keys(s.stars && typeof s.stars === 'object' ? s.stars : {}).map(n => (+n || 0) + 1))); }
 const tjEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const tjStars = n => '<b>' + '★'.repeat(n) + '</b>' + '★'.repeat(3 - n);
-const TJ_STORE = 'tastenjump_v1';
+// WICHTIG: Name des Speichers und die Bedeutung der Nummern (gear: Teil → Set 0 bis 5) nie ändern.
+// Nur so behalten alle nach einer neuen Version ihre Teile, Punkte und Sterne. Neues immer als zusätzliches Feld.
+const TJ_STORE = 'tastenjump_v1', TJ_KOPIE = 'tastenjump_sicherung';
+function tjLoad() {
+    for (const n of [TJ_STORE, TJ_KOPIE]) try { const s = JSON.parse(localStorage.getItem(n)); if (s && typeof s === 'object' && !Array.isArray(s)) return s; } catch (_) { }
+    return {};
+}
 
 function tjOpen(opt) {
     let save = { open: 1, stars: {}, best: 0, secs: 60, gear: {}, wear: {}, points: 0, bestLv: 0 };
-    try { Object.assign(save, JSON.parse(localStorage.getItem(TJ_STORE) || '{}')); } catch (_) { }
-    const store = () => { try { localStorage.setItem(TJ_STORE, JSON.stringify(save)); } catch (_) { } };
+    Object.assign(save, tjLoad());
+    const store = () => { try { const s = JSON.stringify(save); localStorage.setItem(TJ_STORE, s); localStorage.setItem(TJ_KOPIE, s); } catch (_) { } };
     if (![30, 60, 120].includes(save.secs)) save.secs = 60;
     // Garderobe: gear = gewonnene Teile (Teil → Farben), wear = was die Figur gerade trägt
     const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {};
@@ -4395,13 +4635,29 @@ function tjOpen(opt) {
       <div class="panel" id="panel"><div class="in">
         <div class="meta"><span id="mNr"></span><span>Anschläge <b id="mHit">0</b> von <span id="mGoal"></span></span><span>richtig <b id="mAcc">100 %</b> (mindestens <span id="mMin"></span> %)</span><span class="t">noch <b id="mTime"></b></span></div>
         <div class="bar"><i id="mBar"></i></div><div class="txt" id="txt"></div><div class="nx" id="nx"></div><div class="fin" id="fin"></div>
+        <button class="ic mob" id="mPause" aria-label="Pause">${TJ_ICON.pause}</button>
         <input class="type" id="type" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Hier schreiben"></div></div>
       <div class="veil" id="veil"><div class="card" id="card" tabindex="-1" role="dialog"></div></div>
-      <div class="veil ask" id="ask" hidden><div class="card s" id="askCard" tabindex="-1" role="alertdialog" aria-label="Spiel beenden?"><h2>Spiel beenden?</h2><p>Dieses Level ist noch nicht geschafft und beginnt beim nächsten Mal von vorn. Deine Punkte und Teile bleiben gespeichert.</p><div class="row"><button class="go" id="askNo">Weiterspielen (Eingabetaste)</button><button class="alt" id="askYes">Ja, beenden</button></div></div></div></div>`;
+      <div class="veil ask" id="ask" hidden><div class="card s" id="askCard" tabindex="-1" role="alertdialog" aria-label="Spiel beenden?"><h2>Spiel beenden?</h2><p>Dieses Level ist noch nicht geschafft und beginnt beim nächsten Mal von vorn. Deine Punkte und Teile bleiben gespeichert.</p><div class="row"><button class="go" id="askNo">Weiterspielen<span id="askEnter"> (Eingabetaste)</span></button><button class="alt" id="askYes">Ja, beenden</button></div></div></div></div>`;
+    // TastenRace ist für breite Bildschirme gebaut und erscheint auf dem Handy stark verkleinert.
+    // Solange das Spiel offen ist, gilt die echte Handybreite, danach wieder die alte Ansicht.
+    let view = null, viewOld = '';
+    if (opt.embedded && matchMedia('(pointer: coarse)').matches) {
+        const st = document.createElement('style'); st.id = 'tj-versteck'; st.textContent = 'body>*:not(#tastenjump){display:none !important}'; document.head.appendChild(st);
+        view = document.querySelector('meta[name=viewport]');
+        if (view) viewOld = view.content; else { view = document.createElement('meta'); view.name = 'viewport'; document.head.appendChild(view); }
+        view.content = 'width=device-width, initial-scale=1';
+    }
     document.body.appendChild(host);
     const oldFlow = document.documentElement.style.overflow; document.documentElement.style.overflow = 'hidden';
     const $ = id => root.getElementById(id), box = root.querySelector('.tj'), cv = root.querySelector('canvas'), c = cv.getContext('2d');
     const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    // Handy und Tablet: Die Bildschirmtastatur verdeckt den unteren Teil, darum wird dort oben geschrieben
+    const touch = matchMedia('(pointer: coarse)').matches; box.classList.toggle('touchui', touch);
+    $('askEnter').hidden = touch;
+    const STEUER = touch ? '<div class="keys"><span><b>Rechts</b> auf das Bild tippen: springen</span><span><b>Links</b> halten: ducken</span></div>' : '';
+    const vv = window.visualViewport, vtop = () => box.style.setProperty('--vt', (touch && vv ? Math.max(0, vv.offsetTop) : 0) + 'px');
+    if (vv && touch) ['resize', 'scroll'].forEach(t => vv.addEventListener(t, vtop));
 
     let key = opt.custom ? opt.custom.name : (opt.lessonKey && opt.lessons[opt.lessonKey] ? opt.lessonKey : save.lesson && opt.lessons[save.lesson] ? save.lesson : Object.keys(opt.lessons)[0]);
     let texts = tjTexts(opt, key), level = Math.min(save.open, 6), score = Math.floor(save.points), earned = 0, portrait = null, chosen = Math.min(save.open, 6);
@@ -4430,7 +4686,7 @@ function tjOpen(opt) {
         const dpr = Math.min(2, window.devicePixelRatio || 1); scale = h / G.H;
         cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); G.px = cv.width / G.W;
         q = Math.max(.75, Math.min(1.5, Math.round(G.px * 4) / 4)); layers();
-        box.style.setProperty('--hud', root.querySelector('.hud').offsetHeight + 'px');
+        hudH();
         if (G.mode === 'task') drawText();
     }
     function layers() { if (!G.S) return; const w = G.S.L.info.world, k = w + '@' + q; if (k !== layerKey) { layerKey = k; G.layers = tjLayers(w, q); } }
@@ -4440,20 +4696,20 @@ function tjOpen(opt) {
         texts = tjTexts(opt, key); save.lesson = opt.custom && key === opt.custom.name ? save.lesson : key;
         G.focus = texts.focus.filter(x => x.trim()).map(x => x.toUpperCase() === 'SS' ? x : x.toUpperCase());
         G.letters = (texts.letters.length ? texts.letters : ['a', 's', 'd', 'f']).map(x => x === 'ß' ? x : x.toUpperCase());
-        const f = G.focus.filter(x => /[\p{L}\d]/u.test(x)); G.heroLetter = f[0] || G.letters[0]; G.gateKeys = [...G.focus, ...G.letters].slice(0, 12);
+        G.heroLetter = tjReached(save); G.gateKeys = [...G.focus, ...G.letters].slice(0, 12);
     }
 
     // ── Dialoge ──
     function dialog(html, cls, onEnter, wait = 0) {
-        const card = $('card'); card.className = 'card ' + (cls || ''); card.innerHTML = html; $('veil').hidden = false; card.scrollTop = 0;
+        const card = $('card'); card.className = 'card ' + (cls || ''); card.innerHTML = touch ? html.replace(/ \(Eingabetaste\)/g, '') : html; $('veil').hidden = false; box.classList.add('dlg'); hudH(); card.scrollTop = 0;
         digits = portrait = null; primary = onEnter; ready = performance.now() + wait; $('type').blur(); card.focus({ preventScroll: true });
         if (wait) card.querySelectorAll('.go,.alt').forEach(b => { b.disabled = true; setTimeout(() => b.disabled = false, wait); });
     }
-    const hide = () => { $('veil').hidden = true; primary = digits = portrait = null; };
+    const hide = () => { $('veil').hidden = true; box.classList.remove('dlg'); hudH(); primary = digits = portrait = null; };
     const on = (id, f) => { const e = $(id); if (e) e.addEventListener('click', f); };
 
     function menu() {
-        G.mode = 'menu'; panel(false); save.points = score; applyTexts(); attract(); hud();
+        G.mode = 'menu'; typing(); panel(false); save.points = score; applyTexts(); attract(); hud();
         const names = Object.keys(opt.lessons);
         const src = texts.allowed ? `Geschrieben wird vor allem aus <b>${tjEsc(key)}</b>${texts.focus.length ? ' (neu dort: <b>' + tjEsc(texts.focus.join(' ')) + '</b>)' : ''}, dazu Wörter mit allen Tasten, die bis dahin dran waren.` : `Geschrieben wird der Text aus <b>${tjEsc(key)}</b>.`;
         dialog(`<h1>TastenJump</h1><p>Lauf los, spring über Monster und Stufen, und schreib die Tore auf.</p>
@@ -4462,8 +4718,8 @@ function tjOpen(opt) {
           <div><label id="zl">Schreibzeit je Tor</label><div class="seg" role="group" aria-labelledby="zl">${[[30, '30 s'], [60, '1 Min.'], [120, '2 Min.']].map(([s, t]) => `<button data-s="${s}" aria-pressed="${save.secs === s}">${t}</button>`).join('')}</div></div></div>
           <div class="src">${src}</div>
           <div class="lv">${TJ_LEVELS.map((l, i) => { const n = i + 1, W = TJ_WORLDS[i], lock = n > save.open; return `<button data-l="${n}" class="${lock ? 'lock' : ''}" aria-pressed="${n === chosen}" ${lock ? 'aria-disabled="true" title="Schaffe zuerst Level ' + i + '"' : ''}><i style="background:linear-gradient(${W.sky[0]} 20%,${W.side} 21%,${W.key})">${n}</i><span lang="de">${l.name}</span><small>${lock ? '' : '★'.repeat(save.stars[n] || 0)}</small></button>`; }).join('')}</div>
-          <div class="keys"><span><kbd>↑</kbd> oder <kbd>Leertaste</kbd> oder <kbd>J</kbd> springen</span><span><kbd>↓</kbd> oder <kbd>F</kbd> ducken</span></div>
-          <div class="row"><button class="go" id="go">Level ${chosen} starten</button>${opt.embedded ? '<button class="alt" id="bk">Zurück zu den Übungen</button>' : ''}<button class="alt" id="wd">Garderobe (${owned()} von 36)</button><span class="src" style="margin:0"><b>${score}</b> Punkte auf dem Konto</span></div>`, '', () => intro(chosen));
+          ${STEUER || '<div class="keys"><span><kbd>↑</kbd> oder <kbd>Leertaste</kbd> oder <kbd>J</kbd> springen</span><span><kbd>↓</kbd> oder <kbd>F</kbd> ducken</span></div>'}
+          <div class="row"><button class="go" id="go">Level ${chosen} starten</button>${opt.embedded ? '<button class="alt" id="bk">Zurück zu den Übungen</button>' : ''}<button class="alt" id="wd">Garderobe${touch ? '' : ` (${owned()} von 36)`}</button><span class="src" style="margin:0"><b>${score}</b> Punkte auf dem Konto</span></div>`, '', () => intro(chosen));
         $('les').addEventListener('change', e => { key = e.target.value; store(); menu(); $('les').focus(); });
         root.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { save.secs = +b.dataset.s; store(); root.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
         // Umschalttaste + Klick öffnet auch gesperrte Level (für Lehrkräfte)
@@ -4471,28 +4727,41 @@ function tjOpen(opt) {
         on('go', () => intro(chosen)); on('bk', close); on('wd', wardrobe);
         store();
     }
-    // ── Garderobe ──
+    // ── Garderobe: Sammelalbum mit sechs Sets, fehlende Teile als Schattenriss ──
+    const zoomTo = cv => Math.min(cv.clientHeight / 116, cv.clientWidth / 104);
+    const SCHATTEN = '#4b4272', wunsch = w => Object.fromEntries(TJ_SLOTS.map(([k]) => [k, w]));
+    // Letztes Teil eines Sets: gleich komplett anziehen, damit man Umhang und Leuchten sieht
+    function gewonnen(k, w) {
+        save.gear[k].push(w); save.wear[k] = w;
+        if (freeIn(w).length) return false;
+        Object.assign(save.wear, wunsch(w)); jingle([523, 659, 784, 1047, 1319, 1568]); return true;
+    }
     function wardrobe() {
-        let tryOn = null;                       // Teil, das gerade nur anprobiert wird
-        dialog(`<h2>Garderobe</h2><p>Neue Teile gibt es für ein Tor mit 100 % richtigen Tasten oder für ${PRICE} Punkte. Klick auf eine Farbe zum Anprobieren.</p>
-          <div class="ward"><div><canvas class="fig" id="wc" role="img" aria-label="Deine Figur"></canvas></div><div>${TJ_SLOTS.map(([k, name]) => `<div class="wr"><span>${name}</span><div class="sw" role="group" aria-label="${name}"><button data-k="${k}" data-w="" title="ohne" aria-label="ohne ${name}"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${TJ_COLORS.map(([f, col], w) => `<button data-k="${k}" data-w="${w}" title="${k === 'hat' ? TJ_HATS[w] + ' in ' + f : f}"><i style="background:${col}"></i></button>`).join('')}</div></div>`).join('')}</div></div>
-          <div class="buy" id="buy" aria-live="polite"></div><div class="row"><button class="go" id="go">Fertig (Eingabetaste)</button></div>`, '', menu);
+        let tryOn = null, meldung = '';         // tryOn: Teil, das gerade nur anprobiert wird
+        dialog(`<h2>Garderobe</h2><p>Neue Teile gibt es für ein Tor mit 100 % oder für ${PRICE} Punkte. Wer ein ganzes Set trägt, bekommt den <b>Umhang</b> und im passenden Level mit 100 % einen <b>Begleiter</b>.</p>
+          <div class="ward"><div><canvas class="fig" id="wc" role="img" aria-label="Deine Figur"></canvas><div class="buy" id="buy" aria-live="polite"></div></div>
+          <div class="album">${TJ_SETS.map((s, w) => `<div class="satz" style="--c:${TJ_COLORS[w][1]};--h:${TJ_COLORS[w][2]}"><div>${s.name}<small data-n="${w}"></small></div><div class="teile" role="group" aria-label="${s.name}">${TJ_SLOTS.map(([k]) => `<button data-k="${k}" data-w="${w}" title="${s[k]}"><canvas></canvas></button>`).join('')}</div></div>`).join('')}</div></div>
+          <div class="row"><button class="go" id="go">Fertig (Eingabetaste)</button></div>`, '', menu);
+        const alle = [...root.querySelectorAll('.teile button')];
         const paint = () => {
-            portrait = { cv: $('wc'), wear: tryOn ? { ...save.wear, [tryOn.k]: tryOn.w } : save.wear, zoom: $('wc').clientHeight / 98 };
-            root.querySelectorAll('.sw button').forEach(b => {
-                const { k, w } = b.dataset; if (w !== '') { const da = save.gear[k].includes(+w), c1 = TJ_COLORS[w][1]; b.className = da ? '' : 'no'; b.style.background = da ? c1 : ''; b.firstChild.style.display = da ? 'none' : ''; b.setAttribute('aria-label', TJ_SLOTS.find(s => s[0] === k)[1] + ', ' + b.title + (da ? '' : ', noch nicht gewonnen')); }
-                b.classList.toggle('try', !!tryOn && tryOn.k === k && String(tryOn.w) === w);
-                b.setAttribute('aria-pressed', tryOn && tryOn.k === k ? String(tryOn.w) === w : String(save.wear[k] ?? '') === w);
+            const wear = tryOn ? { ...save.wear, [tryOn.k]: tryOn.w } : save.wear, voll = tjFullSet(wear);
+            portrait = { cv: $('wc'), wear, zoom: zoomTo($('wc')), strahl: tryOn ? tryOn.w : voll >= 0 ? voll : undefined };
+            alle.forEach(b => {
+                const k = b.dataset.k, w = +b.dataset.w, da = save.gear[k].includes(w), probe = !!tryOn && tryOn.k === k && tryOn.w === w, bild = da || probe ? '1' : '0';
+                b.className = (da ? 'da' : '') + (probe ? ' try' : ''); b.setAttribute('aria-pressed', probe || (!(tryOn && tryOn.k === k) && save.wear[k] === w)); b.setAttribute('aria-label', TJ_SETS[w][k] + (da ? '' : ', fehlt noch'));
+                if (b.dataset.bild !== bild) { b.dataset.bild = bild; tjItemIcon(b.firstChild, k, w, bild === '1' ? '' : SCHATTEN); }
             });
-            if (!tryOn) { $('buy').innerHTML = konto(); return; }
-            const { k, w } = tryOn, was = (k === 'hat' ? TJ_HATS[w] : TJ_SLOTS.find(s => s[0] === k)[1]) + ' in ' + TJ_COLORS[w][0];
-            $('buy').innerHTML = w + 1 > save.open ? `<b>${was}</b> gibt es erst, wenn du Level ${w + 1} freigeschaltet hast.` : score < PRICE ? `<b>${was}</b> ist nur anprobiert. Dir fehlen noch <b>${PRICE - score} Punkte</b>.` : `<b>${was}</b> ist nur anprobiert.<br><button class="go" id="kauf">Für ${PRICE} Punkte nehmen</button>`;
-            on('kauf', () => { score -= PRICE; save.gear[k].push(w); save.wear[k] = w; tryOn = null; bank(); jingle([659, 784, 1047]); paint(); $('card').focus({ preventScroll: true }); });
+            root.querySelectorAll('[data-n]').forEach(e => { const w = +e.dataset.n, n = 6 - freeIn(w).length; e.textContent = n === 6 ? 'komplett ★' : w + 1 > save.open && !n ? 'ab Level ' + (w + 1) : n + ' von 6'; });
+            if (!tryOn) { $('buy').innerHTML = (meldung ? `<b>${meldung}</b><br>` : '') + konto(); return; }
+            const { k, w } = tryOn, was = `<b>${TJ_SETS[w][k]}</b>`;
+            $('buy').innerHTML = w + 1 > save.open ? `${was} gibt es, sobald du Level ${w + 1} freigeschaltet hast.` : score < PRICE ? `${was}: nur anprobiert. Dir fehlen noch <b>${PRICE - score} Punkte</b>.` : `${was}: nur anprobiert.<br><button class="go" id="kauf">Für ${PRICE} Punkte nehmen</button>`;
+            on('kauf', () => { score -= PRICE; const ganz = gewonnen(k, w); tryOn = null; meldung = ganz ? TJ_SETS[w].name + ' komplett! Der Umhang gehört dir.' : TJ_SETS[w][k] + ' gehört dir!'; if (!ganz) jingle([659, 784, 1047]); bank(); paint(); $('card').focus({ preventScroll: true }); });
         };
-        root.querySelectorAll('.sw button').forEach(b => b.addEventListener('click', e => {
-            const { k, w } = b.dataset; tryOn = null;
-            if (w === '') delete save.wear[k]; else if (save.gear[k].includes(+w)) save.wear[k] = +w; else tryOn = { k, w: +w };
-            store(); paint(); if (e.detail) $('card').focus({ preventScroll: true });
+        alle.forEach(b => b.addEventListener('click', e => {
+            const k = b.dataset.k, w = +b.dataset.w, war = tryOn; tryOn = null; meldung = '';
+            if (save.gear[k].includes(w)) { if (save.wear[k] === w && !(war && war.k === k)) delete save.wear[k]; else save.wear[k] = w; }
+            else if (!(war && war.k === k && war.w === w)) tryOn = { k, w };
+            store(); paint(); if (e.detail) $('card').focus({ preventScroll: true }); if (touch) $('card').scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
         }));
         on('go', menu); paint();
     }
@@ -4506,21 +4775,24 @@ function tjOpen(opt) {
         level = n; const I = tjLevelInfo(n); G.mode = 'intro';
         G.S = tjState(tjBuild(n, tjRand((Math.random() * 1e9) | 0))); G.S.run = false; G.parts = []; layers(); earned = 0; stats = { hit: 0, ok: 0, secs: 0, stars: [] }; checkpoint = { x: 60, y: 0 }; hud(true);
         dialog(`<h2>Level ${n}: ${I.name}</h2><div class="new"><b>Neu: ${I.neu}</b>${I.how}</div>
-          <ul><li><b>${I.tasks} Schreibtore</b>, jeweils ${secsText(save.secs)} schreiben</li><li>Ein Tor öffnet sich ab <b>${goalOf(I)} Anschlägen</b>, davon mindestens <b>${I.acc} %</b> richtig</li><li>Mit <b>100 %</b> darfst du dir ein Teil für deine Figur in <b>${TJ_COLORS[I.world][0]}</b> aussuchen, ebenso für <b>${PRICE} Punkte</b></li></ul>
-          <div class="keys"><span><kbd>↑</kbd> <kbd>Leertaste</kbd> <kbd>J</kbd> springen</span><span><kbd>↓</kbd> <kbd>F</kbd> ducken</span></div>
+          <ul><li><b>${I.tasks} Schreibtore</b>, jeweils ${secsText(save.secs)} schreiben</li><li>Ein Tor öffnet sich ab <b>${goalOf(I)} Anschlägen</b>, davon mindestens <b>${I.acc} %</b> richtig</li></ul>
+          <div class="beute"><canvas id="bc" role="img" aria-label="Figur mit dem ganzen ${TJ_SETS[I.world].name}"></canvas><div><b>Hier zu holen: ${TJ_SETS[I.world].name}</b>${freeIn(I.world).length ? `Du hast ${6 - freeIn(I.world).length} von 6 Teilen. Ein Tor mit 100 % bringt dir ein neues.` : tjFullSet(save.wear) === I.world ? 'Du trägst das ganze Set! Schaffst du ein Tor mit 100 %, bekommst du für dieses Level einen Begleiter.' : 'Du hast das ganze Set! Zieh es in der Garderobe an: Mit 100 % bekommst du dann einen Begleiter für dieses Level.'}<div class="teile">${TJ_SLOTS.map(([k]) => `<span><canvas data-t="${k}"></canvas></span>`).join('')}</div></div></div>
+          ${STEUER || '<div class="keys"><span><kbd>↑</kbd> <kbd>Leertaste</kbd> <kbd>J</kbd> springen</span><span><kbd>↓</kbd> <kbd>F</kbd> ducken</span></div>'}
           <div class="row"><button class="go" id="go">Los (Eingabetaste)</button><button class="alt" id="mn">Zur Auswahl</button></div>`, 's', start, 250);
+        portrait = { cv: $('bc'), wear: wunsch(I.world), zoom: zoomTo($('bc')), strahl: I.world };
+        root.querySelectorAll('.beute [data-t]').forEach(x => tjItemIcon(x, x.dataset.t, I.world, save.gear[x.dataset.t].includes(I.world) ? '' : SCHATTEN));
         on('go', start); on('mn', menu);
     }
-    function start() { save.played = true; save.letter = G.heroLetter; bank(); hide(); G.S.run = true; G.mode = 'run'; clearInp(); toast('Los!'); }
+    function start() { save.played = true; bank(); hide(); G.S.run = true; G.mode = 'run'; clearInp(); toast('Los!'); }
     function clearInp() { inp.jump = inp.press = inp.duck = false; }
 
     function pause() {
         if (G.mode !== 'run' && G.mode !== 'task') return;
-        back = G.mode; G.mode = 'pause'; if (task) task.stop = performance.now();
+        back = G.mode; G.mode = 'pause'; typing(); if (task) task.stop = performance.now();
         dialog(`<h2>Pause</h2><p>Level ${level}: ${G.S.L.info.name}</p><div class="row"><button class="go" id="go">Weiter (Eingabetaste)</button><button class="alt" id="mn">Zur Auswahl</button>${opt.embedded ? '<button class="alt" id="bk">Zurück zu den Übungen</button>' : ''}</div>`, 's', resume);
         on('go', resume); on('mn', () => { task = null; menu(); }); bank(); on('bk', close);
     }
-    function resume() { hide(); clearInp(); G.mode = back; if (task && task.stop) { if (task.t0) task.t0 += performance.now() - task.stop; task.stop = 0; } if (back === 'task') $('type').focus(); }
+    function resume() { hide(); clearInp(); G.mode = back; typing(); if (task && task.stop) { if (task.t0) task.t0 += performance.now() - task.stop; task.stop = 0; } if (back === 'task') $('type').focus(); }
 
     function ko() {
         G.mode = 'ko'; score = Math.max(0, score - 50); earned = Math.max(0, earned - 50); bank(); tone(300, .5, 'sawtooth', .06, 70);
@@ -4528,7 +4800,7 @@ function tjOpen(opt) {
         on('go', again); on('mn', menu);
     }
     function again() {
-        const S = G.S, fresh = tjState(S.L); fresh.x = checkpoint.x; fresh.y = checkpoint.y; fresh.inv = 1.5; fresh.t = S.t;
+        const S = G.S, fresh = tjState(S.L); fresh.x = checkpoint.x; fresh.y = checkpoint.y; fresh.inv = 1.5; fresh.t = S.t; fresh.ride = S.ride;
         S.L.obs = S.L.obs0.map(o => ({ ...o })); G.S = fresh; hide(); clearInp(); G.mode = 'run'; hud(true); toast('Los!');
     }
 
@@ -4537,7 +4809,7 @@ function tjOpen(opt) {
     let hOld = '', trk = null;
     function hud(build) {
         const S = G.S, menuOn = G.mode === 'menu' || G.mode === 'bye'; root.querySelector('.hearts').hidden = root.querySelector('.track').hidden = root.querySelector('.pts').hidden = $('lvName').hidden = $('bPause').hidden = menuOn; $('touch').hidden = menuOn;
-        if (menuOn || build) box.style.setProperty('--hud', root.querySelector('.hud').offsetHeight + 'px');
+        if (menuOn || build) hudH();
         if (menuOn) return;
         if (build) {
             $('lvName').textContent = 'Level ' + level; const L = S.L; L.obs0 = L.obs0 || L.obs.map(o => ({ ...o }));
@@ -4552,12 +4824,14 @@ function tjOpen(opt) {
 
     // ── Schreibaufgabe ──
     function panel(onOff) { $('panel').classList.toggle('on', onOff); }
+    const typing = () => { box.classList.toggle('typing', G.mode === 'task'); if (G.mode !== 'task') hudH(); };
+    function hudH() { const h = root.querySelector('.hud').offsetHeight; if (h) box.style.setProperty('--hud', h + 'px'); }
     function startTask(retry) {
         const S = G.S, I = S.L.info, nr = S.L.gates.findIndex(g => !g.done);
         const w = Math.min(1060, box.clientWidth - 36) - 32, max = Math.max(24, Math.min(60, Math.floor(w / (17 * charW()))));
         const next = tjTaskLines(texts, (((level - 1) % 6) + nr / I.tasks) / 6 + (retry ? 0 : Math.random() * .04), max);
         task = { nr, next, max, line: next(), after: next(), pos: 0, bad: false, errs: new Set(), hit: 0, ok: 0, t0: 0, secs: save.secs, goal: goalOf(I), acc: I.acc, stop: 0 };
-        G.mode = 'task'; G.tap = 0; clearInp(); hide(); panel(true);
+        G.mode = 'task'; G.tap = 0; clearInp(); hide(); panel(true); typing(); vtop(); if (touch) try { window.scrollTo(0, 0); } catch (_) { }
         $('mNr').innerHTML = `<b>Schreibtor ${nr + 1}</b>`; $('mGoal').textContent = task.goal; $('mMin').textContent = task.acc; meta(); drawText(); $('type').value = ''; $('type').focus({ preventScroll: true });
     }
     function meta() {
@@ -4575,10 +4849,12 @@ function tjOpen(opt) {
         let h = ''; for (let i = 0; i < p; i++) h += `<span class="${task.errs.has(i) ? 'e' : 'd'}">${tjEsc(s[i])}</span>`;
         h += `<span class="c${task.bad ? ' bad' : ''}">${s[p] === ' ' ? (task.bad ? '␣' : ' ') : tjEsc(s[p])}</span>` + tjEsc(s.slice(p + 1));
         $('txt').innerHTML = h; $('nx').textContent = task.after.text;
+        if (touch) { $('fin').textContent = task.t0 ? '' : 'Tippe hier und schreib los. Die Zeit startet mit dem ersten Anschlag.'; $('fin').hidden = !!task.t0; return; }
         const f = tjFinger(s[p]); $('fin').innerHTML = `<kbd style="background:${f.col}">${s[p] === ' ' ? 'Leertaste' : tjEsc(s[p])}</kbd><span>${task.t0 ? f.name : f.name + '. Die Zeit startet mit dem ersten Anschlag.'}</span>`;
     }
     function typeChar(ch) {
         if (!task || G.mode !== 'task') return;
+        ch = TJ_FIX[ch] && TJ_FIX[ch].length === 1 ? TJ_FIX[ch] : ch;
         const s = task.line.text;
         if (ch === ' ' && task.pos === 0) return;                // Leertaste am Zeilenende gewohnt: nicht als Fehler zählen
         if (!task.t0) task.t0 = performance.now();
@@ -4592,18 +4868,29 @@ function tjOpen(opt) {
     }
     function endTask() {
         const a = task.hit ? task.ok / task.hit * 100 : 0, pass = task.hit >= task.goal && a >= task.acc, apm = Math.round(task.hit / task.secs * 60), S = G.S, T = task;
-        const st = !pass ? 0 : a >= 98 ? 3 : a >= 95 ? 2 : 1; G.mode = 'taskEnd'; $('type').blur(); task = null;
+        const st = !pass ? 0 : a >= 98 ? 3 : a >= 95 ? 2 : 1; G.mode = 'taskEnd'; typing(); $('type').blur(); task = null;
         const res = `<div class="res"><div><b>${T.hit}</b>Anschläge</div><div><b>${apm}</b>Anschläge je Minute</div><div><b>${String(Math.floor(a * 10) / 10).replace('.', ',')} %</b>richtig</div></div>`;
         stats.hit += T.hit; stats.ok += T.ok; stats.secs += T.secs;
         if (pass) {
             const schreib = Math.round(T.hit * FAKTOR), plus = schreib + st * 100; stats.stars.push(st); earn(plus); const heart = S.hearts < 3; if (heart) S.hearts++; hud(); jingle([523, 659, 784, 1047].slice(0, 1 + st));
             const w = S.L.info.world, perfect = T.ok === T.hit, free = freeIn(w).length, herz = heart ? ' Du bekommst ein Herz zurück.' : '';
-            if (perfect && !free) earn(200);
+            // Ganzes Set gesammelt, im passenden Level angezogen und fehlerfrei: Begleiter bis zum Levelende.
+            // Ohne angezogenes Set oder mit Begleiter gibt es stattdessen 200 Punkte.
+            const ritt = perfect && !free && tjFullSet(save.wear) === w && S.ride === undefined;
+            if (perfect && !free && !ritt) earn(200);
             bank(); hud();
             const head = `<div class="top2"><h2>Tor ${T.nr + 1} ist offen</h2><div class="stars" role="img" aria-label="${st} von 3 Sternen">${tjStars(st)}</div></div>${res}<p class="pt">+${plus} Punkte: ${T.hit} Anschläge × ${String(FAKTOR).replace('.', ',')} = ${schreib}, dazu ${st * 100} für ${st === 1 ? 'den Stern' : 'die Sterne'}</p>`;
+            if (ritt) {
+                const R = TJ_RIDES[w], los = () => { S.ride = w; S.vy = 0; S.plat = null; openGate(); puff(26, TJ_COLORS[w][3], S.x, S.y - 30, 240); toast(R.name + ' für dieses Level!'); toastT = 2.2; };
+                dialog(`${head}<div class="new keep"><b>Fehlerfrei im ganzen ${TJ_SETS[w].name}!</b>${R.satz}, bis dieses Level zu Ende ist.${herz}
+                  <canvas id="rc" class="ritt" role="img" aria-label="${R.name}"></canvas><p style="margin:8px 0 0">${tjFlies(w) ? `<b>${touch ? 'Rechts halten' : 'Springen halten'}</b>: steigen. <b>Loslassen</b>: sinken. ` : 'Stufen schafft ihr von allein, über Löcher musst du springen. '}Monster und Hindernisse räumt ihr aus dem Weg.</p></div>
+                  <div class="row"><button class="go" id="go">Losreiten (Eingabetaste)</button></div>`.replace('Losreiten', tjFlies(w) ? 'Losfliegen' : 'Losreiten'), '', los, 900);
+                $('card').classList.add('keep');
+                portrait = { cv: $('rc'), wear: save.wear, zoom: $('rc').clientHeight / 142, strahl: w, ride: w }; on('go', los); jingle([523, 659, 784, 1047, 1319, 1568]); return;
+            }
             const card = wait => {
                 const kann = free && score >= PRICE;
-                dialog(`${head}<p>${perfect ? `Fehlerfrei! In ${TJ_COLORS[w][0]} hast du schon alle Teile, dafür gibt es 200 Punkte extra.` : st === 3 ? 'Mit 100 % darfst du dir ein Teil für deine Figur aussuchen.' : `Für ${st === 1 ? '2 Sterne brauchst du 95 %' : '3 Sterne brauchst du 98 %'} richtig.`}${herz}</p><p>${konto()}</p>
+                dialog(`${head}<p>${perfect ? `Fehlerfrei! Dafür gibt es 200 Punkte extra.${S.ride === undefined ? ` Zieh das ganze ${TJ_SETS[w].name} an, dann wartet hier beim nächsten Mal eine Überraschung.` : ''}` : st === 3 ? `Mit 100 % darfst du dir ein Teil aus dem ${TJ_SETS[w].name} aussuchen.` : `Für ${st === 1 ? '2 Sterne brauchst du 95 %' : '3 Sterne brauchst du 98 %'} richtig.`}${herz}</p><p>${konto()}</p>
                   <div class="row"><button class="go" id="go">Weiterlaufen (Eingabetaste)</button>${kann ? `<button class="alt" id="tl">Teil aussuchen (${PRICE} Punkte)</button>` : ''}</div>`, 's', openGate, wait);
                 on('go', openGate); on('tl', () => choose(w, '', '', openGate, card));
             };
@@ -4618,15 +4905,15 @@ function tjOpen(opt) {
     // Ein Teil in der Farbe des Levels aussuchen (Klick oder Tasten 1 bis 6).
     // Bei 100 % geschenkt; mit back (Rückweg) kostet es Punkte und lässt sich abbrechen.
     function choose(w, head, herz, next, back) {
-        const before = { ...save.wear }, [farbe] = TJ_COLORS[w]; let pick = null;
-        const done = () => { if (!pick) return; if (back) score -= PRICE; save.gear[pick].push(w); save.wear[pick] = w; bank(); hud(); next(); };
-        dialog(`${head}<div class="new keep" style="padding-bottom:16px"><b>${back ? '' : '100 %! '}Such dir ein Teil in ${farbe} aus</b>Klick darauf oder drück <kbd>1</kbd> bis <kbd>6</kbd>. ${back ? `Es kostet ${PRICE} von deinen ${score} Punkten.` : 'Dieses Teil ist geschenkt.'}${herz}
-          <div class="pick"><canvas id="pc" role="img" aria-label="Vorschau deiner Figur"></canvas><div class="gear">${TJ_SLOTS.map(([k, name], i) => { const da = save.gear[k].includes(w); return `<button data-k="${k}" aria-pressed="false" ${da ? 'disabled title="Hast du schon"' : ''}><canvas></canvas><kbd>${i + 1}</kbd><span lang="de">${k === 'hat' ? TJ_HATS[w] : name}</span></button>`; }).join('')}</div></div></div>
+        const before = { ...save.wear }, satz = TJ_SETS[w]; let pick = null;
+        const done = () => { if (!pick) return; if (back) score -= PRICE; const ganz = gewonnen(pick, w); bank(); hud(); next(); if (ganz) { toast(satz.name + ' komplett!'); toastT = 2.6; } };
+        dialog(`${head}<div class="new keep" style="padding-bottom:16px"><b>${back ? '' : '100 %! '}Such dir ein Teil aus dem ${satz.name} aus</b>${touch ? 'Tippe auf ein Teil.' : 'Klick darauf oder drück <kbd>1</kbd> bis <kbd>6</kbd>.'} ${back ? `Es kostet ${PRICE} von deinen ${score} Punkten.` : 'Dieses Teil ist geschenkt.'}${herz}
+          <div class="pick"><canvas id="pc" role="img" aria-label="Vorschau deiner Figur"></canvas><div class="gear">${TJ_SLOTS.map(([k], i) => { const da = save.gear[k].includes(w); return `<button data-k="${k}" aria-pressed="false" ${da ? 'disabled title="Hast du schon"' : ''}><canvas></canvas><kbd>${i + 1}</kbd><span lang="de">${satz[k]}</span></button>`; }).join('')}</div></div></div>
           <div class="row"><button class="go" id="fin2" disabled>${back ? `Für ${PRICE} Punkte nehmen` : 'Weiterlaufen'} (Eingabetaste)</button>${back ? '<button class="alt" id="nein">Doch nicht</button>' : ''}</div>`, '', done);
         $('card').classList.add('keep');
         const btn = [...root.querySelectorAll('.gear button')], big = $('pc');
-        const show = k => { portrait = { cv: big, wear: k ? { ...before, [k]: w } : before, zoom: big.clientHeight / 98 }; };
-        btn.forEach(b => { const x = b.querySelector('canvas'); tjPortrait(x, { ...before, [b.dataset.k]: w }, G.heroLetter, x.clientHeight / 94); });
+        const show = k => { portrait = { cv: big, wear: k ? { ...before, [k]: w } : before, zoom: zoomTo(big), strahl: k ? w : undefined }; };
+        btn.forEach(b => { const x = b.querySelector('canvas'); tjItemIcon(x, b.dataset.k, w); });
         const take = b => {
             if (!b || b.disabled || performance.now() < ready) return; pick = b.dataset.k; show(pick);
             btn.forEach(x => x.setAttribute('aria-pressed', x === b)); $('fin2').disabled = false; tone(784, .14, 'triangle', .08, 1175);
@@ -4640,11 +4927,11 @@ function tjOpen(opt) {
     }
     function openGate() {
         hide(); panel(false); const S = G.S, g = S.L.gates.find(x => !x.done); g.done = true; g.opening = true; checkpoint = { x: g.x + 40, y: S.y };
-        S.run = true; S.inv = .6; G.mode = 'run'; clearInp(); hud(); toast('Finger auf F und J. Los!');
+        S.run = true; S.inv = .6; G.mode = 'run'; clearInp(); hud(); toast(touch ? 'Los!' : 'Finger auf F und J. Los!');
     }
     function endLevel() {
         G.mode = 'end'; const n = level, st = Math.floor(stats.stars.reduce((a, b) => a + b, 0) / stats.stars.length + .001), S = G.S;
-        earn(S.hearts * 50); save.open = Math.max(save.open, Math.min(n + 1, 6)); save.stars[n] = Math.max(save.stars[n] || 0, st);
+        earn(S.hearts * 50); save.open = Math.max(save.open, Math.min(n + 1, 6)); save.top = Math.max(save.top || 1, n + 1); G.heroLetter = tjReached(save); save.stars[n] = Math.max(save.stars[n] || 0, st);
         const rec = earned > save.bestLv, w = S.L.info.world, nx = tjLevelInfo(n + 1); save.bestLv = Math.max(save.bestLv, earned); bank(); hud(); jingle([523, 659, 784, 1047, 1319]); chosen = Math.min(n + 1, 6);
         const card = wait => {
             dialog(`<div class="top2"><h2>Level ${n} geschafft</h2><div class="stars" role="img" aria-label="${st} von 3 Sternen">${tjStars(st)}</div></div>
@@ -4682,17 +4969,21 @@ function tjOpen(opt) {
         }
     }
     ['keydown', 'keyup', 'keypress'].forEach(t => window.addEventListener(t, key_, true));
-    const ty = $('type'); let comp = false;
-    const flush = () => { const v = ty.value; ty.value = ''; [...v].forEach(typeChar); };
-    ty.addEventListener('compositionstart', () => comp = true); ty.addEventListener('compositionend', () => { comp = false; flush(); });
-    ty.addEventListener('input', e => { if (!comp && !e.isComposing) flush(); });
+    const ty = $('type'); let comp = false, seen = '';
+    // Android-Tastaturen melden ein Wort erst als „Entwurf“: dort jedes neue Zeichen sofort werten
+    const flush = () => { const v = ty.value; [...(v.startsWith(seen) ? v.slice(seen.length) : '')].forEach(typeChar); if (comp) seen = v; else { ty.value = ''; seen = ''; } };
+    ty.addEventListener('compositionstart', () => { comp = true; }); ty.addEventListener('compositionend', () => { comp = false; flush(); });
+    ty.addEventListener('input', e => { if (!comp && !e.isComposing) flush(); else if (touch) { comp = true; flush(); } });
     ['paste', 'drop'].forEach(t => ty.addEventListener(t, e => e.preventDefault()));
-    $('panel').addEventListener('pointerdown', e => { e.preventDefault(); if (G.mode === 'task') ty.focus({ preventScroll: true }); });
-    cv.addEventListener('pointerdown', e => { if (G.mode === 'task') { e.preventDefault(); ty.focus(); return; } if (G.mode !== 'run') return; const r = e.clientX > box.clientWidth / 2; if (r) inp.jump = inp.press = true; else inp.duck = true; });
+    $('panel').addEventListener('pointerdown', e => { if (touch) return; e.preventDefault(); if (G.mode === 'task') ty.focus({ preventScroll: true }); });
+    cv.addEventListener('pointerdown', e => { if (G.mode === 'task') { if (!touch) { e.preventDefault(); ty.focus(); } return; } if (G.mode !== 'run') return; const r = e.clientX > box.clientWidth / 2; if (r) inp.jump = inp.press = true; else inp.duck = true; });
     const up = () => { inp.jump = JUMP.some(k => held.has(k)); inp.duck = DUCK.some(k => held.has(k)); }; ['pointerup', 'pointercancel'].forEach(t => window.addEventListener(t, up));
     const blur = () => { held.clear(); clearInp(); if (G.mode === 'run' || (G.mode === 'task' && task.t0)) pause(); }; window.addEventListener('blur', blur);
     const vis = () => { if (document.hidden) blur(); }; document.addEventListener('visibilitychange', vis);
     on('bSnd', () => { sound = !sound; $('bSnd').innerHTML = sound ? TJ_ICON.sndOn : TJ_ICON.snd; tone(660, .1, 'triangle', .08); $('bSnd').blur(); if (G.mode === 'task') ty.focus(); });
+    cv.addEventListener('click', () => { if (touch && G.mode === 'task') ty.focus({ preventScroll: true }); });
+    on('mPause', pause);
+    $('bFull').hidden = !box.requestFullscreen;          // iPhone kennt kein Vollbild
     on('bPause', () => { $('bPause').blur(); if (G.mode === 'pause') resume(); else pause(); });
     on('bFull', () => { $('bFull').blur(); try { (document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen()).catch(() => { }); } catch (_) { } if (G.mode === 'task') ty.focus(); });
     // ── Ende: zurück zu TastenRace oder, als eigene Seite, Seite schließen ──
@@ -4708,7 +4999,7 @@ function tjOpen(opt) {
         if (opt.embedded) return close();
         try { if (document.fullscreenElement) document.exitFullscreen(); window.close(); } catch (_) { }
         // Der Browser schließt nur Seiten, die ein Programm geöffnet hat. Sonst erscheint ein Schlussbild.
-        task = null; panel(false); $('toast').hidden = true; G.mode = 'bye'; attract(); hud();
+        task = null; panel(false); $('toast').hidden = true; G.mode = 'bye'; typing(); attract(); hud();
         dialog(`<h2>Spiel beendet</h2><p>Deine Punkte, Sterne und Teile sind gespeichert. Du kannst diese Seite jetzt schließen.</p><div class="row">${opt.home ? `<a class="alt" href="${tjEsc(opt.home)}" target="_blank" rel="noopener">Zu TastenRace</a>` : ''}<button class="alt" id="nochmal">Noch einmal spielen</button></div>`, 's', null);
         on('nochmal', menu);
     }
@@ -4716,8 +5007,9 @@ function tjOpen(opt) {
 
     function close() {
         if (closed || !opt.embedded) return; bank(); closed = true; cancelAnimationFrame(raf); ro.disconnect();
-        ['keydown', 'keyup', 'keypress'].forEach(t => window.removeEventListener(t, key_, true)); ['pointerup', 'pointercancel'].forEach(t => window.removeEventListener(t, up)); window.removeEventListener('blur', blur); document.removeEventListener('visibilitychange', vis);
+        ['keydown', 'keyup', 'keypress'].forEach(t => window.removeEventListener(t, key_, true)); ['pointerup', 'pointercancel'].forEach(t => window.removeEventListener(t, up)); window.removeEventListener('blur', blur); if (vv && touch) ['resize', 'scroll'].forEach(t => vv.removeEventListener(t, vtop)); document.removeEventListener('visibilitychange', vis);
         try { if (document.fullscreenElement) document.exitFullscreen(); if (ac) ac.close(); } catch (_) { }
+        if (view) { view.content = viewOld || `width=980, initial-scale=${(Math.min(980, box.clientWidth || 980) / 980).toFixed(3)}`; document.getElementById('tj-versteck')?.remove(); }
         host.remove(); document.documentElement.style.overflow = oldFlow; if (opt.onClose) opt.onClose();
     }
 
@@ -4730,6 +5022,7 @@ function tjOpen(opt) {
             else if (e === 'land') puff(5, W.edge, S.x, S.y, 60);
             else if (e === 'coin') { earn(10); tone(990, .08, 'triangle', .06, 1480); }
             else if (e === 'stomp') { earn(50); puff(12, W.mon, S.x, S.y, 170); tone(240, .12, 'square', .05, 90); }
+            else if (e === 'ram') { earn(20); puff(14, W.mon, S.x + 40, S.y - 25, 210); tone(180, .14, 'square', .05, 420); }
             else if (e === 'hurt') { G.shake = calm ? 0 : .3; puff(10, '#fff', S.x, S.y - 25, 160); tone(200, .25, 'sawtooth', .06, 80); }
             else if (e === 'gate') startTask(); else if (e === 'end') endLevel(); else if (e === 'ko') ko();
         }
@@ -4738,10 +5031,14 @@ function tjOpen(opt) {
     function tick(dt) {
         G.t += dt; G.tap = Math.max(0, G.tap - dt * 7);
         if (G.mode === 'menu') { tjStep(G.S, {}, dt); G.S.ev = []; if (G.S.x > 180000) G.S.x = 400; }
-        if (G.mode === 'run') { tjStep(G.S, inp, dt); inp.press = false; if (G.S.ev.length) events(); }
+        if (G.mode === 'run') { tjStep(G.S, inp, dt); inp.press = false; if (G.S.ev.length) events();
+            // Schuhe hinterlassen eine Spur in der Art ihres Sets, das ganze Set eine dichtere
+            const S = G.S, sh = save.wear.shoes, ganz = tjFullSet(save.wear) >= 0; G.spur = (G.spur || 0) - dt;
+            if (!calm && sh !== undefined && S.v > 100 && !(S.ride !== undefined && tjFlies(S.ride)) && (S.on || ganz) && G.spur <= 0) { G.spur = ganz ? .045 : .09; G.parts.push({ x: S.x - 16, y: S.y - 5 - Math.random() * (ganz ? 40 : 10), vx: -30 - Math.random() * 40, vy: -20 - Math.random() * 40, r: 2 + Math.random() * 2.4, e: sh, g: 40, l: .7, m: .7 }); }
+        }
         G.S.L.gates.forEach(g => { if (g.opening) g.open = Math.min(1, g.open + dt * 5); else if (G.mode === 'task' && task && !g.done && g === G.S.L.gates[task.nr]) { const z = Math.min(1, task.hit / task.goal) * .55; g.open += (z - g.open) * Math.min(1, dt * 8); } else if (!g.done && G.mode === 'taskEnd' && !g.done) g.open += (0.55 * (stats.stars.length > G.S.L.gates.indexOf(g)) - g.open) * dt * 5; });
-        G.parts = G.parts.filter(p => { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 500 * dt; return p.l > 0; });
-        const base = G.H - 112, open = $('panel').classList.contains('on'), want = open ? Math.min(base, G.H - $('panel').offsetHeight / scale - 34) : base; G.gy += (want - G.gy) * Math.min(1, dt * 7);
+        G.parts = G.parts.filter(p => { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g ?? 500) * dt; return p.l > 0; });
+        const base = G.H - 112, open = $('panel').classList.contains('on'), want = !open ? base : touch ? Math.min(base, ($('panel').offsetHeight + Math.min(165, box.clientHeight * .24)) / scale) : Math.min(base, G.H - $('panel').offsetHeight / scale - 34); G.gy += (want - G.gy) * Math.min(1, dt * 7);
         // Kamera folgt bei hohen Treppen ein Stück nach oben
         const lift = !open && G.S.y < -150 ? (-150 - G.S.y) * .6 : 0; G.lift = (G.lift || 0) + (lift - (G.lift || 0)) * Math.min(1, dt * 5);
         if (G.shake > 0) { G.shake -= dt; G.shakeX = (Math.random() - .5) * 12 * G.shake * 3; G.shakeY = (Math.random() - .5) * 8 * G.shake * 3; } else G.shakeX = G.shakeY = 0;
@@ -4755,17 +5052,17 @@ function tjOpen(opt) {
         if (G.mode === 'task' && task.t0 && meta() <= 0) endTask();
         if (G.mode === 'run') hud();
         c.setTransform(G.px, 0, 0, G.px, 0, 0); tjScene(G);
-        if (portrait) tjPortrait(portrait.cv, portrait.wear, G.heroLetter, portrait.zoom, calm ? 0 : G.t * .55);
+        if (portrait) tjPortrait(portrait.cv, portrait.wear, G.heroLetter, portrait.zoom, calm ? 0 : G.t * .55, portrait.strahl, portrait.ride);
     }
     applyTexts(); attract(); size(); G.gy = G.H - 112; menu(); raf = requestAnimationFrame(frame);
     return { close, G, get task() { return task; }, intro, typeChar, inp };
 }
 // Aktuelle Figur in ein Canvas auf der TastenRace-Seite zeichnen; false, solange noch nie gespielt wurde
 function tjFigure(cv) {
-    let s = {}; try { s = JSON.parse(localStorage.getItem(TJ_STORE) || '{}') || {}; } catch (_) { }
+    const s = tjLoad();
     if (!(s.played || s.points > 0 || s.best > 0 || s.open > 1)) return false;
     const wear = {}; TJ_SLOTS.forEach(([k]) => { const w = s.wear && s.wear[k]; if (TJ_COLORS[w]) wear[k] = +w; });
-    if (cv) tjPortrait(cv, wear, typeof s.letter === 'string' ? s.letter.slice(0, 1) : 'A', (cv.clientHeight || 90) / 90);
+    if (cv) tjPortrait(cv, wear, tjReached(s), ...[(cv.dataset.fest ? cv.dataset.fest.split('x').map(Number) : [cv.clientWidth || 120, cv.clientHeight || 104])].map(([b, h]) => Math.min(h / 114, b / 100)));
     return true;
 }
 window.TastenJump = { open: tjOpen, figure: tjFigure };
@@ -4779,6 +5076,8 @@ function updateFigur() {
     const gespielt = TastenJump.figure(null), isLN = toggleLN.checked;
     figurBild.classList.toggle('hidden', !gespielt || !toggleFigur.checked);
     if (gespielt && toggleFigur.checked && !isLN) TastenJump.figure(figurBild);
+    document.body.classList.toggle('mit-figur', gespielt && toggleFigur.checked && !isLN);   // für den Ausdruck
+    if (gespielt) TastenJump.figure(document.getElementById('ph-figur'));
     toggleFigur.disabled = !gespielt || isLN;
     const label = document.getElementById('labelToggleFigur');
     label.style.opacity = toggleFigur.disabled ? '0.4' : '1';
