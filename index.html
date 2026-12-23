@@ -1058,7 +1058,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
             <button id="clearHistoryBtn" style="font-size:0.85rem;padding:6px 10px;">Verlauf löschen</button>
             <ul id="historyList"></ul>
         </div>
-        <div id="version">Version 50 · 23.12.2026</div>
+        <div id="version">Version 52 · 23.12.2026</div>
     </div>
 </div>
 
@@ -3829,6 +3829,18 @@ function tjBuild(n, rand) {
         if (t < I.tasks) { flat(3); gates.push({ x: X() + TJ_T / 2, open: 0, done: false }); flat(9); }
     }
     flat(4); const end = X(); flat(40);
+    // Bonuszeichen hoch in der Luft, nur mit Begleiter erreichbar (den gibt es frühestens ab dem ersten Tor)
+    const flug = tjFlies(I.world), rand7 = flug ? 7 : 5, ziele = [...gates.map(g => g.x), end];
+    for (let i = Math.floor(gates[0].x / TJ_T) + 10; i * TJ_T < end - 300; i++) {
+        const x = (i + .5) * TJ_T, frei = cols.slice(i - rand7, i + rand7 + 1).every(c => flug ? c <= 0 : c === 0);
+        if (!frei || ziele.some(z => z > x - 420 && z < x + (flug ? 720 : 380))) continue;
+        const m = flug ? 5 : 3, form = rand();
+        for (let j = 0; j < m; j++) {
+            const q = j - (m - 1) / 2;
+            coins.push({ x: x + q * (flug ? 58 : 44), y: flug ? -308 - (form < .5 ? Math.cos(q * .8) * 26 : Math.sin(q * 1.3) * 18 + 14) : -262 - (q ? 0 : 10), bonus: true });
+        }
+        i += flug ? 27 : 17;
+    }
     return { info: I, cols, obs, coins, plats, gates, signs, end };
 }
 
@@ -3910,7 +3922,7 @@ function tjStep(S, inp, dt) {
         if ((o.k === 'blob' || o.k === 'bat') && S.vy > 40 && old <= top + 20) { o.dead = 0.001; S.vy = -(inp.jump ? 700 : 520); S.on = false; S.ev.push('stomp'); continue; }
         if (S.inv <= 0) tjHurt(S);
     }
-    for (const c of L.coins) if (!c.got && Math.abs(c.x - S.x) < (ritt ? 58 : 32) && c.y < S.y + (ritt ? 40 : 12) && c.y > S.y - hh - (ritt ? 40 : 16)) { c.got = S.t; S.ev.push('coin'); }
+    for (const c of L.coins) if (!c.got && (!c.bonus || ritt) && Math.abs(c.x - S.x) < (ritt ? 58 : 32) && c.y < S.y + (ritt ? 40 : 12) && c.y > S.y - hh - (ritt ? 40 : 16)) { c.got = S.t; S.ev.push(c.bonus ? 'bonus' : 'coin'); }
     if (S.x >= L.end && S.run) { S.run = false; S.v = 0; S.ev.push('end'); }
 }
 // ─── 4. Zeichnen: Welten, Figur, Monster ───────────────────────────────────
@@ -4414,6 +4426,14 @@ function tjScene(G) {
         if (q.x < cam - 40 || q.x > cam + VW + 40) return;
         const age = q.got ? S.t - q.got : 0; if (age > .4) return;
         c.save(); c.translate(q.x, q.y + Math.sin(t * 3 + q.x) * 3 - age * 120); c.globalAlpha = 1 - age / .4;
+        if (q.bonus) {                // leuchtendes Zeichen des Sets in einer Blase
+            const s = 1 + Math.sin(t * 4 + q.x) * .06, g = c.createRadialGradient(0, 0, 8, 0, 0, 36), C = TJ_COLORS[world];
+            if (q.got) { c.fillStyle = '#fff'; c.strokeStyle = TJ_INK; c.lineWidth = 5; c.lineJoin = 'round'; c.font = '700 24px ' + TJ_FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.strokeText('+20', 0, 0); c.fillText('+20', 0, 0); c.restore(); return; }
+            if (S.ride === undefined) c.globalAlpha *= .72;
+            g.addColorStop(0, C[3]); g.addColorStop(1, 'rgba(255,255,255,0)'); c.fillStyle = g; c.beginPath(); c.arc(0, 0, 36, 0, 7); c.fill(); c.scale(s, s);
+            c.fillStyle = TJ_INK; c.beginPath(); c.arc(0, 0, 20, 0, 7); c.fill(); c.fillStyle = C[1]; c.beginPath(); c.arc(0, 0, 17.5, 0, 7); c.fill(); tjEmblem(c, world, 0, 0, 11, true);
+            c.strokeStyle = 'rgba(255,255,255,.85)'; c.lineWidth = 2.5; c.lineCap = 'round'; c.beginPath(); c.arc(0, 0, 13.5, -2.5, -1.5); c.stroke(); c.restore(); return;
+        }
         const w = Math.max(.25, Math.abs(Math.cos(t * 2.2 + q.x * .01))); c.scale(q.got ? 1 : w, 1);
         c.fillStyle = '#a86400'; c.beginPath(); c.arc(0, 0, 15.5, 0, 7); c.fill(); c.fillStyle = '#ffc21a'; c.beginPath(); c.arc(0, -1, 13.5, 0, 7); c.fill(); c.fillStyle = '#ffe58a'; c.beginPath(); c.arc(0, -1, 10, 0, 7); c.fill();
         c.fillStyle = '#7a4500'; c.font = '700 14px ' + TJ_FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; const F = G.focus.length ? G.focus : G.letters; c.fillText(q.got ? '+10' : F[i % F.length], 0, 0); c.restore();
@@ -4451,7 +4471,7 @@ function tjFinger(ch) {
 }
 
 // ─── 6. Oberfläche ─────────────────────────────────────────────────────────
-const TJ_VERSION = '50';
+const TJ_VERSION = '52';
 const TJ_CSS = `
 :host{all:initial}
 *{box-sizing:border-box;min-width:0}
@@ -4636,7 +4656,7 @@ function tjOpen(opt) {
     root.innerHTML = `<style>${TJ_CSS}</style><div class="tj" lang="de" role="application" aria-label="TastenJump, Jump-and-Run mit Schreibaufgaben">
       <canvas></canvas>
       <div class="hud"><div class="pill hearts" id="hearts" role="img"></div><div class="pill" id="lvName"></div><div class="track" aria-hidden="true"><i id="tr"></i></div><div class="pill pts"><span id="pts">0</span> Punkte</div>
-        <div class="btns"><button class="ic" id="bSnd" title="Ton ein/aus" aria-label="Ton ein oder aus">${TJ_ICON.snd}</button><button class="ic" id="bPause" title="Pause (Esc)" aria-label="Pause">${TJ_ICON.pause}</button><button class="ic" id="bFull" title="Vollbild" aria-label="Vollbild">${TJ_ICON.full}</button><button class="ic end" id="bClose" title="${opt.embedded ? 'Spiel beenden, zurück zu TastenRace' : 'Spiel beenden'}">Ende</button></div></div>
+        <div class="btns"><button class="ic" id="bSnd" title="Ton ein/aus" aria-label="Ton ein oder aus">${TJ_ICON.snd}</button><button class="ic" id="bPause" title="Pause (Taste P oder Esc)" aria-label="Pause">${TJ_ICON.pause}</button><button class="ic" id="bFull" title="Vollbild" aria-label="Vollbild">${TJ_ICON.full}</button><button class="ic end" id="bClose" title="${opt.embedded ? 'Spiel beenden, zurück zu TastenRace' : 'Spiel beenden'}">Ende</button></div></div>
       <div class="toast" id="toast" hidden></div>
       <div class="touch" id="touch" aria-hidden="true"><span>Ducken</span><span>Springen</span></div>
       <div class="panel" id="panel"><div class="in">
@@ -4725,7 +4745,7 @@ function tjOpen(opt) {
           <div><label id="zl">Schreibzeit je Tor</label><div class="seg" role="group" aria-labelledby="zl">${[[30, '30 s'], [60, '1 Min.'], [120, '2 Min.']].map(([s, t]) => `<button data-s="${s}" aria-pressed="${save.secs === s}">${t}</button>`).join('')}</div></div></div>
           <div class="src">${src}</div>
           <div class="lv">${Array.from({ length: Math.ceil(reached / 6) * 6 }, (_, i) => { const n = i + 1, l = TJ_LEVELS[i % 6], W = TJ_WORLDS[i % 6], lock = n > reached; return `<button data-l="${n}" class="${lock ? 'lock' : ''}" aria-pressed="${n === chosen}" ${lock ? 'aria-disabled="true" title="Schaffe zuerst Level ' + i + '"' : ''}><i style="background:linear-gradient(${W.sky[0]} 20%,${W.side} 21%,${W.key})">${n}</i><span lang="de">${l.name}</span><small>${lock ? '' : '★'.repeat(save.stars[n] || 0)}</small></button>`; }).join('')}</div>
-          ${STEUER || '<div class="keys"><span><kbd>↑</kbd> oder <kbd>Leertaste</kbd> oder <kbd>J</kbd> springen</span><span><kbd>↓</kbd> oder <kbd>F</kbd> ducken</span></div>'}
+          ${STEUER || '<div class="keys"><span><kbd>↑</kbd> oder <kbd>Leertaste</kbd> oder <kbd>J</kbd> springen</span><span><kbd>↓</kbd> oder <kbd>F</kbd> ducken</span><span><kbd>P</kbd> Pause</span></div>'}
           <div class="row">${parked ? `<button class="go" id="weiter">Level ${parked.level} weiterspielen</button>` : ''}<button class="${parked ? 'alt' : 'go'}" id="go">Level ${chosen} ${parked && parked.level === chosen ? 'neu ' : ''}starten</button>${opt.embedded ? '<button class="alt" id="bk">Zurück zu den Übungen</button>' : ''}<button class="alt" id="wd">Garderobe${touch ? '' : ` (${owned()} von 36)`}</button><span class="src" style="margin:0"><b>${score}</b> Punkte auf dem Konto</span></div>`, '', () => parked ? unpark() : intro(chosen));
         on('weiter', unpark);
         $('les').addEventListener('change', e => { key = e.target.value; store(); menu(); $('les').focus(); });
@@ -4786,7 +4806,7 @@ function tjOpen(opt) {
         dialog(`<h2>Level ${n}: ${I.name}</h2><div class="new"><b>Neu: ${I.neu}</b>${I.how}</div>
           <ul><li><b>${I.tasks} Schreibtore</b>, jeweils ${secsText(save.secs)} schreiben</li><li>Ein Tor öffnet sich ab <b>${goalOf(I)} Anschlägen</b>, davon mindestens <b>${I.acc} %</b> richtig</li></ul>
           <div class="beute"><canvas id="bc" role="img" aria-label="Figur mit dem ganzen ${TJ_SETS[I.world].name}"></canvas><div><b>Hier zu holen: ${TJ_SETS[I.world].name}</b>${freeIn(I.world).length ? `Du hast ${6 - freeIn(I.world).length} von 6 Teilen. Ein Tor mit 100 % bringt dir ein neues.` : tjFullSet(save.wear) === I.world ? 'Du trägst das ganze Set! Schaffst du ein Tor mit 100 %, bekommst du für dieses Level einen Begleiter.' : 'Du hast das ganze Set! Zieh es in der Garderobe an: Mit 100 % bekommst du dann einen Begleiter für dieses Level.'}<div class="teile">${TJ_SLOTS.map(([k]) => `<span><canvas data-t="${k}"></canvas></span>`).join('')}</div></div></div>
-          ${STEUER || '<div class="keys"><span><kbd>↑</kbd> <kbd>Leertaste</kbd> <kbd>J</kbd> springen</span><span><kbd>↓</kbd> <kbd>F</kbd> ducken</span></div>'}
+          ${STEUER || '<div class="keys"><span><kbd>↑</kbd> <kbd>Leertaste</kbd> <kbd>J</kbd> springen</span><span><kbd>↓</kbd> <kbd>F</kbd> ducken</span><span><kbd>P</kbd> Pause</span></div>'}
           <div class="row"><button class="go" id="go">Los (Eingabetaste)</button><button class="alt" id="mn">Zur Auswahl</button></div>`, 's', start, 250);
         portrait = { cv: $('bc'), wear: wunsch(I.world), zoom: zoomTo($('bc')), strahl: I.world };
         root.querySelectorAll('.beute [data-t]').forEach(x => tjItemIcon(x, x.dataset.t, I.world, save.gear[x.dataset.t].includes(I.world) ? '' : SCHATTEN));
@@ -4801,7 +4821,7 @@ function tjOpen(opt) {
         pauseCard();
     }
     function pauseCard() {
-        dialog(`<h2>Pause</h2><p>Level ${level}: ${G.S.L.info.name}</p><div class="row"><button class="go" id="go">Weiter (Eingabetaste)</button><button class="alt" id="wd">Garderobe</button><button class="alt" id="mn">Zur Auswahl</button>${opt.embedded ? '<button class="alt" id="bk">Zurück zu den Übungen</button>' : ''}</div>`, 's', resume);
+        dialog(`<h2>Pause</h2><p>Level ${level}: ${G.S.L.info.name}${touch ? '' : '. Weiter geht es mit der Eingabetaste oder mit <kbd>P</kbd>.'}</p><div class="row"><button class="go" id="go">Weiter</button><button class="alt" id="wd">Garderobe</button><button class="alt" id="mn">Zur Auswahl</button>${opt.embedded ? '<button class="alt" id="bk">Zurück zu den Übungen</button>' : ''}</div>`, 's', resume);
         on('go', resume); on('mn', () => { park(); menu(); }); on('wd', () => wardrobe(pauseCard)); bank(); on('bk', close);
     }
     // Angefangenes Level zur Seite legen und später genau dort weiterspielen
@@ -4902,7 +4922,7 @@ function tjOpen(opt) {
             if (ritt) {
                 const R = TJ_RIDES[w], los = () => { S.ride = w; S.vy = 0; S.plat = null; openGate(); puff(26, TJ_COLORS[w][3], S.x, S.y - 30, 240); toast(R.name + ' für dieses Level!'); toastT = 2.2; };
                 dialog(`${head}<div class="new keep"><b>Fehlerfrei im ganzen ${TJ_SETS[w].name}!</b>${R.satz}, bis dieses Level zu Ende ist.${herz}
-                  <canvas id="rc" class="ritt" role="img" aria-label="${R.name}"></canvas><p style="margin:8px 0 0">${tjFlies(w) ? `<b>${touch ? 'Rechts halten' : 'Springen halten'}</b>: steigen. <b>Loslassen</b>: sinken. ` : 'Stufen schafft ihr von allein, über Löcher musst du springen. '}Monster und Hindernisse räumt ihr aus dem Weg.</p></div>
+                  <canvas id="rc" class="ritt" role="img" aria-label="${R.name}"></canvas><p style="margin:8px 0 0">${tjFlies(w) ? `<b>${touch ? 'Rechts halten' : 'Springen halten'}</b>: steigen. <b>Loslassen</b>: sinken. ` : 'Stufen schafft ihr von allein, über Löcher musst du springen. '}Monster und Hindernisse räumt ihr aus dem Weg. Und nur mit ${['ihm', 'ihm', 'ihm', 'ihm', 'ihm', 'ihr'][w]} erreichst du die leuchtenden ${['Blätter', 'Sterne', 'Sheriffsterne', 'Schneeflocken', 'Flammen', 'Planeten'][w]} hoch oben: je 20 Punkte.</p></div>
                   <div class="row"><button class="go" id="go">Losreiten (Eingabetaste)</button></div>`.replace('Losreiten', tjFlies(w) ? 'Losfliegen' : 'Losreiten'), '', los, 900);
                 $('card').classList.add('keep');
                 portrait = { cv: $('rc'), wear: save.wear, zoom: $('rc').clientHeight / 142, strahl: w, ride: w }; on('go', los); jingle([523, 659, 784, 1047, 1319, 1568]); return;
@@ -4974,7 +4994,8 @@ function tjOpen(opt) {
             if (e.key === 'Escape' || (e.key === 'Enter' && root.activeElement !== $('askYes') && root.activeElement !== $('askNo'))) { e.preventDefault(); if (!e.repeat) askNo(); }
             return;
         }
-        if (e.key === 'Escape') { e.preventDefault(); if (G.mode === 'pause') resume(); else pause(); return; }
+        // Pause: Esc jederzeit, P beim Laufen und zum Weiterspielen (in der Schreibaufgabe ist P ein Buchstabe)
+        if (e.key === 'Escape' || (e.key.toLowerCase() === 'p' && (G.mode === 'run' || G.mode === 'pause'))) { e.preventDefault(); if (e.repeat) return; if (G.mode === 'pause') resume(); else pause(); return; }
         if (G.mode === 'task') { if (e.repeat || e.key === 'Tab') { e.preventDefault(); return; } if (root.activeElement !== $('type')) $('type').focus(); return; }
         if (G.mode === 'run') {
             if (JUMP.includes(e.code)) { e.preventDefault(); if (!e.repeat) { held.add(e.code); inp.jump = inp.press = true; } }
@@ -5040,6 +5061,7 @@ function tjOpen(opt) {
             if (e === 'jump') tone(330, .14, 'square', .035, 660);
             else if (e === 'land') puff(5, W.edge, S.x, S.y, 60);
             else if (e === 'coin') { earn(10); tone(990, .08, 'triangle', .06, 1480); }
+            else if (e === 'bonus') { earn(20); puff(8, TJ_COLORS[S.L.info.world][3], S.x + 10, S.y - 70, 150); tone(784, .09, 'triangle', .07, 1568); }
             else if (e === 'stomp') { earn(50); puff(12, W.mon, S.x, S.y, 170); tone(240, .12, 'square', .05, 90); }
             else if (e === 'ram') { earn(20); puff(14, W.mon, S.x + 40, S.y - 25, 210); tone(180, .14, 'square', .05, 420); }
             else if (e === 'hurt') { G.shake = calm ? 0 : .3; puff(10, '#fff', S.x, S.y - 25, 160); tone(200, .25, 'sawtooth', .06, 80); }
