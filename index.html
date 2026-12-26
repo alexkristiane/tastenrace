@@ -1058,7 +1058,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
             <button id="clearHistoryBtn" style="font-size:0.85rem;padding:6px 10px;">Verlauf löschen</button>
             <ul id="historyList"></ul>
         </div>
-        <div id="version">Version 53 · 26.12.2026</div>
+        <div id="version">Version 54 · 26.12.2026</div>
     </div>
 </div>
 
@@ -4235,34 +4235,21 @@ function tjPortrait(cv, wear, letter, zoom, t, strahl, ride) {
 
 // ─── Begleiter: Belohnung für fehlerfreie Mindestanschläge im ganzen Set, gilt nur für das laufende Level ───
 const TJ_RIDES = [       // name steht am Begleiter, wer = 1. Fall, mit = 3. Fall
-    { name: 'Urmel', wer: 'der Dino Urmel', mit: 'dem Dino Urmel', satz: 'Du reitest auf dem Dino Urmel' },
-    { name: 'Nimbus 2000', wer: 'der Zauberbesen Nimbus 2000', mit: 'dem Zauberbesen Nimbus 2000', satz: 'Du fliegst auf dem Zauberbesen Nimbus 2000' },
     { name: 'Pink Pony', wer: 'das Einhorn Pink Pony', mit: 'dem Einhorn Pink Pony', satz: 'Du reitest auf dem Einhorn Pink Pony' },
+    { name: 'Nimbus 2000', wer: 'der Zauberbesen Nimbus 2000', mit: 'dem Zauberbesen Nimbus 2000', satz: 'Du fliegst auf dem Zauberbesen Nimbus 2000' },
+    { name: 'Spirit', wer: 'das Pferd Spirit', mit: 'dem Pferd Spirit', satz: 'Du reitest auf dem Pferd Spirit' },
     { name: 'Lars', wer: 'der Eisbär Lars', mit: 'dem Eisbären Lars', satz: 'Du reitest auf dem Eisbären Lars' },
     { name: 'Fuchur', wer: 'der Drache Fuchur', mit: 'dem Drachen Fuchur', satz: 'Du fliegst auf dem Drachen Fuchur' },
     { name: 'Apollo 13', wer: 'die Rakete Apollo 13', mit: 'der Rakete Apollo 13', satz: 'Du fliegst in der Rakete Apollo 13' }
 ];
-const TJ_SEAT = [35, 13, 43, 38, 27, 17];   // Sitzhöhe über dem Boden
+const TJ_SEAT = [43, 13, 43, 38, 27, 17];   // Sitzhöhe über dem Boden
 function tjRide(c, w, t, run, front) {      // front: 0 = hinter der Figur, 1 = vor der Figur
     const ink = TJ_INK, g = run ? t * 15 : 0; c.lineJoin = c.lineCap = 'round';
     const both = (f, k, lw = 2.8) => { c.beginPath(); k(); c.fillStyle = f; c.fill(); c.strokeStyle = ink; c.lineWidth = lw; c.stroke(); };
     const leg = (x, y, l, ph, col, huf, b = 9) => { const a = run ? Math.sin(g + ph) * .65 : 0; c.save(); c.translate(x, y); c.rotate(a); c.strokeStyle = ink; c.lineWidth = b + 5; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, l - 3); c.stroke(); c.strokeStyle = col; c.lineWidth = b; c.beginPath(); c.moveTo(0, 0); c.lineTo(0, l - 4); c.stroke(); c.strokeStyle = huf; c.lineWidth = b; c.beginPath(); c.moveTo(0, l - 3); c.lineTo(2, l - 3); c.stroke(); c.restore(); };
     const eye = (x, y, r = 4) => { c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); c.strokeStyle = ink; c.lineWidth = 1.6; c.stroke(); c.fillStyle = ink; c.beginPath(); c.arc(x + r * .3, y, r * .5, 0, 7); c.fill(); };
     const nick = run ? Math.sin(g) * 2 : 0;
-    if (w === 0) {                    // Dino
-        const col = '#86d63c', dk = '#5fae22';
-        if (!front) { leg(-12, -20, 20, 3.1, dk, '#f6ffd0', 11); leg(17, -20, 20, 0, dk, '#f6ffd0', 11); both(col, () => { c.moveTo(-18, -38); c.quadraticCurveTo(-48, -34, -66, -52 + nick); c.quadraticCurveTo(-54, -14, -14, -14); c.closePath(); }); c.fillStyle = '#ff8a3d'; c.strokeStyle = ink; c.lineWidth = 2.4; [[-55, -43], [-43, -38]].forEach(([x, y]) => { c.beginPath(); c.moveTo(x - 7, y + 4); c.lineTo(x - 3, y - 9); c.lineTo(x + 6, y + 3); c.closePath(); c.fill(); c.stroke(); }); return; }
-        both(col, () => { c.moveTo(-30, -26); c.quadraticCurveTo(-26, -42, 0, -37); c.quadraticCurveTo(22, -36, 28, -58 + nick); c.quadraticCurveTo(31, -78 + nick, 50, -77 + nick); c.quadraticCurveTo(72, -76 + nick, 72, -64 + nick); c.quadraticCurveTo(71, -54 + nick, 50, -54 + nick); c.quadraticCurveTo(46, -14, 6, -11); c.quadraticCurveTo(-26, -10, -30, -26); });
-        both('#f6ffd0', () => c.ellipse(16, -20, 17, 8, -.25, 0, 7), .01); c.beginPath(); c.moveTo(70, -61 + nick); c.quadraticCurveTo(60, -57 + nick, 53, -61 + nick); c.strokeStyle = ink; c.lineWidth = 2.2; c.stroke(); eye(50, -68 + nick, 4.8); c.fillStyle = ink; c.beginPath(); c.arc(67, -69 + nick, 1.4, 0, 7); c.fill();
-        leg(-15, -18, 18, 0, col, '#f6ffd0', 12); leg(20, -18, 18, 3.1, col, '#f6ffd0', 12);
-    } else if (w === 1) {             // Zauberbesen
-        c.save(); c.translate(0, -11); c.rotate(-.1 + Math.sin(t * 5) * .03);
-        if (!front) { for (let i = 0; i < 7; i++) { const q = (t * 1.6 + i / 7) % 1; c.globalAlpha = 1 - q; tjEmblem(c, 1, -62 - q * 62, Math.sin(i * 5 + t * 3) * 13, 7 * (1 - q * .5)); } c.globalAlpha = 1; c.restore(); return; }
-        both('#f0b545', () => { c.moveTo(-30, -6); c.quadraticCurveTo(-52, -18, -74, -13); c.lineTo(-69, -4); c.lineTo(-78, 1); c.lineTo(-69, 6); c.lineTo(-73, 14); c.quadraticCurveTo(-50, 18, -30, 6); c.closePath(); });
-        c.strokeStyle = '#b87a1c'; c.lineWidth = 2; c.beginPath(); [-6, 0, 6].forEach(y => { c.moveTo(-36, y * .5); c.lineTo(-64, y); }); c.stroke();
-        c.strokeStyle = ink; c.lineWidth = 11; c.beginPath(); c.moveTo(-30, 0); c.quadraticCurveTo(20, 4, 62, -7); c.stroke(); c.strokeStyle = '#a5662c'; c.lineWidth = 6; c.stroke();
-        both('#2f55e8', () => { c.rect(-36, -7.5, 9, 15); }); tjEmblem(c, 1, 62, -8, 9 + Math.sin(t * 6)); c.restore();
-    } else if (w === 2) {             // Einhorn
+    if (w === 0) {                    // Einhorn
         const col = '#ff9fd0', dk = '#e573b0', hu = '#8a3fc0', bunt = ['#b45cf0', '#4fc9f5', '#ffe14d'];
         const haar = (f, k) => { c.beginPath(); k(); c.strokeStyle = f; c.lineWidth = 3.2; c.stroke(); };
         if (!front) {
@@ -4277,9 +4264,24 @@ function tjRide(c, w, t, run, front) {      // front: 0 = hinter der Figur, 1 = 
         haar(bunt[1], () => { c.moveTo(39, -83 + nick); c.quadraticCurveTo(26, -84 + nick, 25, -69 + nick); c.quadraticCurveTo(16, -65, 15, -54); }); haar(bunt[2], () => { c.moveTo(41, -79 + nick); c.quadraticCurveTo(31, -77 + nick, 30, -66 + nick); c.quadraticCurveTo(26, -56, 19, -52); });
         eye(53, -70 + nick, 4.4); c.strokeStyle = ink; c.lineWidth = 1.8; c.beginPath(); c.moveTo(50, -74 + nick); c.lineTo(46, -76 + nick); c.moveTo(60, -54 + nick); c.quadraticCurveTo(65, -53 + nick, 68, -56 + nick); c.stroke();
         c.fillStyle = hu; c.beginPath(); c.arc(69, -61 + nick, 1.6, 0, 7); c.fill(); c.fillStyle = '#ff5fa2'; c.beginPath(); c.ellipse(56, -62 + nick, 3.6, 2.4, .3, 0, 7); c.fill();
-        both('#e2601a', () => { c.moveTo(-18, -47); c.lineTo(15, -47); c.lineTo(12, -28); c.lineTo(-15, -28); c.closePath(); }); tjEmblem(c, 2, -2, -37, 6.5);
+        both('#1fae4f', () => { c.moveTo(-18, -47); c.lineTo(15, -47); c.lineTo(12, -28); c.lineTo(-15, -28); c.closePath(); }); tjEmblem(c, 0, -2, -37, 6.5);
         leg(-25, -24, 24, 0, col, hu, 9); leg(26, -26, 26, 3.4, col, hu, 9);
         for (let i = 0; i < 3; i++) { const q = (t * .9 + i / 3) % 1, r = 5 * Math.sin(q * Math.PI), x = [80, 56, 74][i], y = [-104, -120, -88][i] + nick; c.fillStyle = '#fff6b8'; c.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, l = k % 2 ? r * .35 : r; c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); } c.fill(); }     // Funkeln
+    } else if (w === 1) {             // Zauberbesen
+        c.save(); c.translate(0, -11); c.rotate(-.1 + Math.sin(t * 5) * .03);
+        if (!front) { for (let i = 0; i < 7; i++) { const q = (t * 1.6 + i / 7) % 1; c.globalAlpha = 1 - q; tjEmblem(c, 1, -62 - q * 62, Math.sin(i * 5 + t * 3) * 13, 7 * (1 - q * .5)); } c.globalAlpha = 1; c.restore(); return; }
+        both('#f0b545', () => { c.moveTo(-30, -6); c.quadraticCurveTo(-52, -18, -74, -13); c.lineTo(-69, -4); c.lineTo(-78, 1); c.lineTo(-69, 6); c.lineTo(-73, 14); c.quadraticCurveTo(-50, 18, -30, 6); c.closePath(); });
+        c.strokeStyle = '#b87a1c'; c.lineWidth = 2; c.beginPath(); [-6, 0, 6].forEach(y => { c.moveTo(-36, y * .5); c.lineTo(-64, y); }); c.stroke();
+        c.strokeStyle = ink; c.lineWidth = 11; c.beginPath(); c.moveTo(-30, 0); c.quadraticCurveTo(20, 4, 62, -7); c.stroke(); c.strokeStyle = '#a5662c'; c.lineWidth = 6; c.stroke();
+        both('#2f55e8', () => { c.rect(-36, -7.5, 9, 15); }); tjEmblem(c, 1, 62, -8, 9 + Math.sin(t * 6)); c.restore();
+    } else if (w === 2) {             // Pferd
+        const col = '#a8642f', dk = '#7c4520', hu = '#3b2417';
+        if (!front) { leg(-20, -26, 26, 2.2, dk, hu, 8); leg(22, -26, 26, .6, dk, hu, 8); both(hu, () => { c.moveTo(-34, -42); c.quadraticCurveTo(-56, -46 - nick, -66, -24 + nick * 2); c.quadraticCurveTo(-54, -26, -50, -16); c.quadraticCurveTo(-44, -30, -32, -30); c.closePath(); }); return; }
+        both(col, () => { c.moveTo(-37, -34); c.quadraticCurveTo(-34, -52, -8, -46); c.quadraticCurveTo(16, -44, 26, -58 + nick); c.lineTo(40, -82 + nick); c.lineTo(44, -92 + nick); c.lineTo(50, -83 + nick); c.quadraticCurveTo(62, -76 + nick, 73, -60 + nick); c.quadraticCurveTo(75, -51 + nick, 64, -52 + nick); c.lineTo(50, -59 + nick); c.quadraticCurveTo(44, -40, 36, -30); c.quadraticCurveTo(22, -18, -18, -20); c.quadraticCurveTo(-37, -21, -37, -34); });
+        both(hu, () => { c.moveTo(45, -86 + nick); c.quadraticCurveTo(26, -90 + nick, 24, -70 + nick); c.quadraticCurveTo(12, -68, 13, -52); c.quadraticCurveTo(26, -48, 32, -62 + nick); c.quadraticCurveTo(36, -74 + nick, 45, -80 + nick); c.closePath(); }, 2);
+        eye(53, -72 + nick, 3.8); c.fillStyle = hu; c.beginPath(); c.arc(68, -58 + nick, 1.7, 0, 7); c.fill(); c.strokeStyle = '#e2601a'; c.lineWidth = 3; c.beginPath(); c.moveTo(61, -72 + nick); c.lineTo(57, -56 + nick); c.moveTo(58, -61 + nick); c.quadraticCurveTo(40, -46, 14, -50); c.stroke();
+        both('#e2601a', () => { c.moveTo(-18, -47); c.lineTo(15, -47); c.lineTo(12, -28); c.lineTo(-15, -28); c.closePath(); }); tjEmblem(c, 2, -2, -37, 6.5);
+        leg(-25, -24, 24, 0, col, hu, 9); leg(26, -26, 26, 3.4, col, hu, 9);
     } else if (w === 3) {             // Eisbär
         const col = '#ffffff', dk = '#cfe3f2', kr = '#5a7690';
         if (!front) { leg(-22, -20, 20, 3.1, dk, kr, 13); leg(20, -20, 20, 0, dk, kr, 13); return; }
@@ -4488,7 +4490,7 @@ function tjFinger(ch) {
 }
 
 // ─── 6. Oberfläche ─────────────────────────────────────────────────────────
-const TJ_VERSION = '53';
+const TJ_VERSION = '54';
 const TJ_CSS = `
 :host{all:initial}
 *{box-sizing:border-box;min-width:0}
