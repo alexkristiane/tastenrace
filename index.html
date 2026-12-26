@@ -1058,7 +1058,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
             <button id="clearHistoryBtn" style="font-size:0.85rem;padding:6px 10px;">Verlauf löschen</button>
             <ul id="historyList"></ul>
         </div>
-        <div id="version">Version 52 · 23.12.2026</div>
+        <div id="version">Version 53 · 26.12.2026</div>
     </div>
 </div>
 
@@ -4230,13 +4230,17 @@ function tjPortrait(cv, wear, letter, zoom, t, strahl, ride) {
     }
     c.translate(mx, h - (t === undefined ? 5 : h * .1)); c.scale(zoom, zoom);
     const p = { t: t === undefined ? 1 : t, on: true, duck: false, vy: 0, letter, mood: '', run: t !== undefined, wear };
-    if (ride !== undefined) { c.translate(-8, tjFlies(ride) ? -16 : 0); tjRider(c, ride, p); } else tjHero(c, p);
+    if (ride !== undefined) { c.translate(-8, ride === 5 ? -28 : -16); tjRider(c, ride, p); } else tjHero(c, p);
 }
 
-// ─── Begleiter: Belohnung für 100 % im ganzen Set, gilt nur für das laufende Level ───
-const TJ_RIDES = [
-    { name: 'Dino', satz: 'Du reitest auf einem Dino' }, { name: 'Zauberbesen', satz: 'Du fliegst auf einem Zauberbesen' }, { name: 'Pferd', satz: 'Du reitest auf einem Pferd' },
-    { name: 'Eisbär', satz: 'Du reitest auf einem Eisbären' }, { name: 'Drache', satz: 'Du fliegst auf einem Drachen' }, { name: 'Rakete', satz: 'Du fliegst in einer Rakete' }
+// ─── Begleiter: Belohnung für fehlerfreie Mindestanschläge im ganzen Set, gilt nur für das laufende Level ───
+const TJ_RIDES = [       // name steht am Begleiter, wer = 1. Fall, mit = 3. Fall
+    { name: 'Urmel', wer: 'der Dino Urmel', mit: 'dem Dino Urmel', satz: 'Du reitest auf dem Dino Urmel' },
+    { name: 'Nimbus 2000', wer: 'der Zauberbesen Nimbus 2000', mit: 'dem Zauberbesen Nimbus 2000', satz: 'Du fliegst auf dem Zauberbesen Nimbus 2000' },
+    { name: 'Pink Pony', wer: 'das Einhorn Pink Pony', mit: 'dem Einhorn Pink Pony', satz: 'Du reitest auf dem Einhorn Pink Pony' },
+    { name: 'Lars', wer: 'der Eisbär Lars', mit: 'dem Eisbären Lars', satz: 'Du reitest auf dem Eisbären Lars' },
+    { name: 'Fuchur', wer: 'der Drache Fuchur', mit: 'dem Drachen Fuchur', satz: 'Du fliegst auf dem Drachen Fuchur' },
+    { name: 'Apollo 13', wer: 'die Rakete Apollo 13', mit: 'der Rakete Apollo 13', satz: 'Du fliegst in der Rakete Apollo 13' }
 ];
 const TJ_SEAT = [35, 13, 43, 38, 27, 17];   // Sitzhöhe über dem Boden
 function tjRide(c, w, t, run, front) {      // front: 0 = hinter der Figur, 1 = vor der Figur
@@ -4258,14 +4262,24 @@ function tjRide(c, w, t, run, front) {      // front: 0 = hinter der Figur, 1 = 
         c.strokeStyle = '#b87a1c'; c.lineWidth = 2; c.beginPath(); [-6, 0, 6].forEach(y => { c.moveTo(-36, y * .5); c.lineTo(-64, y); }); c.stroke();
         c.strokeStyle = ink; c.lineWidth = 11; c.beginPath(); c.moveTo(-30, 0); c.quadraticCurveTo(20, 4, 62, -7); c.stroke(); c.strokeStyle = '#a5662c'; c.lineWidth = 6; c.stroke();
         both('#2f55e8', () => { c.rect(-36, -7.5, 9, 15); }); tjEmblem(c, 1, 62, -8, 9 + Math.sin(t * 6)); c.restore();
-    } else if (w === 2) {             // Pferd
-        const col = '#a8642f', dk = '#7c4520', hu = '#3b2417';
-        if (!front) { leg(-20, -26, 26, 2.2, dk, hu, 8); leg(22, -26, 26, .6, dk, hu, 8); both(hu, () => { c.moveTo(-34, -42); c.quadraticCurveTo(-56, -46 - nick, -66, -24 + nick * 2); c.quadraticCurveTo(-54, -26, -50, -16); c.quadraticCurveTo(-44, -30, -32, -30); c.closePath(); }); return; }
-        both(col, () => { c.moveTo(-37, -34); c.quadraticCurveTo(-34, -52, -8, -46); c.quadraticCurveTo(16, -44, 26, -58 + nick); c.lineTo(40, -82 + nick); c.lineTo(44, -92 + nick); c.lineTo(50, -83 + nick); c.quadraticCurveTo(62, -76 + nick, 73, -60 + nick); c.quadraticCurveTo(75, -51 + nick, 64, -52 + nick); c.lineTo(50, -59 + nick); c.quadraticCurveTo(44, -40, 36, -30); c.quadraticCurveTo(22, -18, -18, -20); c.quadraticCurveTo(-37, -21, -37, -34); });
-        both(hu, () => { c.moveTo(45, -86 + nick); c.quadraticCurveTo(26, -90 + nick, 24, -70 + nick); c.quadraticCurveTo(12, -68, 13, -52); c.quadraticCurveTo(26, -48, 32, -62 + nick); c.quadraticCurveTo(36, -74 + nick, 45, -80 + nick); c.closePath(); }, 2);
-        eye(53, -72 + nick, 3.8); c.fillStyle = hu; c.beginPath(); c.arc(68, -58 + nick, 1.7, 0, 7); c.fill(); c.strokeStyle = '#e2601a'; c.lineWidth = 3; c.beginPath(); c.moveTo(61, -72 + nick); c.lineTo(57, -56 + nick); c.moveTo(58, -61 + nick); c.quadraticCurveTo(40, -46, 14, -50); c.stroke();
+    } else if (w === 2) {             // Einhorn
+        const col = '#ff9fd0', dk = '#e573b0', hu = '#8a3fc0', bunt = ['#b45cf0', '#4fc9f5', '#ffe14d'];
+        const haar = (f, k) => { c.beginPath(); k(); c.strokeStyle = f; c.lineWidth = 3.2; c.stroke(); };
+        if (!front) {
+            leg(-20, -26, 26, 2.2, dk, hu, 8); leg(22, -26, 26, .6, dk, hu, 8);
+            both(bunt[0], () => { c.moveTo(-34, -43); c.quadraticCurveTo(-60, -54 - nick, -72, -24 + nick * 2); c.quadraticCurveTo(-61, -27, -54, -12); c.quadraticCurveTo(-44, -28, -32, -30); c.closePath(); });
+            haar(bunt[1], () => { c.moveTo(-37, -38); c.quadraticCurveTo(-56, -44 - nick, -65, -29 + nick * 2); }); haar(bunt[2], () => { c.moveTo(-37, -33); c.quadraticCurveTo(-50, -35 - nick, -55, -20 + nick); }); return;
+        }
+        both('#ffd23f', () => { c.moveTo(45, -85 + nick); c.lineTo(68, -113 + nick); c.lineTo(56, -80 + nick); c.closePath(); }, 2.6);     // Horn mit Windungen
+        c.strokeStyle = '#c98a10'; c.lineWidth = 2; c.beginPath(); c.moveTo(50, -89 + nick); c.lineTo(57, -85 + nick); c.moveTo(55, -95 + nick); c.lineTo(60, -92 + nick); c.moveTo(60, -101 + nick); c.lineTo(63, -99 + nick); c.stroke();
+        both(col, () => { c.moveTo(-37, -34); c.quadraticCurveTo(-34, -52, -8, -46); c.quadraticCurveTo(16, -44, 26, -58 + nick); c.lineTo(34, -80 + nick); c.lineTo(36, -94 + nick); c.lineTo(46, -84 + nick); c.quadraticCurveTo(62, -78 + nick, 73, -61 + nick); c.quadraticCurveTo(75, -50 + nick, 63, -51 + nick); c.lineTo(50, -58 + nick); c.quadraticCurveTo(44, -40, 36, -30); c.quadraticCurveTo(22, -18, -18, -20); c.quadraticCurveTo(-37, -21, -37, -34); });
+        both(bunt[0], () => { c.moveTo(43, -86 + nick); c.quadraticCurveTo(22, -92 + nick, 21, -71 + nick); c.quadraticCurveTo(9, -68, 11, -50); c.quadraticCurveTo(26, -46, 32, -61 + nick); c.quadraticCurveTo(36, -73 + nick, 46, -77 + nick); c.closePath(); }, 2);
+        haar(bunt[1], () => { c.moveTo(39, -83 + nick); c.quadraticCurveTo(26, -84 + nick, 25, -69 + nick); c.quadraticCurveTo(16, -65, 15, -54); }); haar(bunt[2], () => { c.moveTo(41, -79 + nick); c.quadraticCurveTo(31, -77 + nick, 30, -66 + nick); c.quadraticCurveTo(26, -56, 19, -52); });
+        eye(53, -70 + nick, 4.4); c.strokeStyle = ink; c.lineWidth = 1.8; c.beginPath(); c.moveTo(50, -74 + nick); c.lineTo(46, -76 + nick); c.moveTo(60, -54 + nick); c.quadraticCurveTo(65, -53 + nick, 68, -56 + nick); c.stroke();
+        c.fillStyle = hu; c.beginPath(); c.arc(69, -61 + nick, 1.6, 0, 7); c.fill(); c.fillStyle = '#ff5fa2'; c.beginPath(); c.ellipse(56, -62 + nick, 3.6, 2.4, .3, 0, 7); c.fill();
         both('#e2601a', () => { c.moveTo(-18, -47); c.lineTo(15, -47); c.lineTo(12, -28); c.lineTo(-15, -28); c.closePath(); }); tjEmblem(c, 2, -2, -37, 6.5);
         leg(-25, -24, 24, 0, col, hu, 9); leg(26, -26, 26, 3.4, col, hu, 9);
+        for (let i = 0; i < 3; i++) { const q = (t * .9 + i / 3) % 1, r = 5 * Math.sin(q * Math.PI), x = [80, 56, 74][i], y = [-104, -120, -88][i] + nick; c.fillStyle = '#fff6b8'; c.beginPath(); for (let k = 0; k < 8; k++) { const a = k * Math.PI / 4, l = k % 2 ? r * .35 : r; c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); } c.fill(); }     // Funkeln
     } else if (w === 3) {             // Eisbär
         const col = '#ffffff', dk = '#cfe3f2', kr = '#5a7690';
         if (!front) { leg(-22, -20, 20, 3.1, dk, kr, 13); leg(20, -20, 20, 0, dk, kr, 13); return; }
@@ -4302,6 +4316,9 @@ function tjRider(c, w, p) {
     // Drache und Rakete verdecken die Startnummer der Figur: dort steht sie auf dem Begleiter
     if (w > 3) { const [x, y] = w === 5 ? [-14, -12] : [26, -15]; c.fillStyle = TJ_INK; c.beginPath(); c.arc(x, y, 11, 0, 7); c.fill(); c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, 8.6, 0, 7); c.fill(); c.fillStyle = TJ_INK; c.font = '700 ' + (String(p.letter).length > 1 ? 11 : 14) + 'px ' + TJ_FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(p.letter, x, y + .5); }
     c.restore();
+    // Namensschild unter dem Begleiter
+    c.save(); c.font = '700 13px ' + TJ_FONT; c.textAlign = 'center'; c.textBaseline = 'middle'; const nb = c.measureText(TJ_RIDES[w].name).width + 14, ny = w === 5 ? 32 : 15;
+    c.fillStyle = TJ_INK; tjRR(c, -nb / 2, ny - 9, nb, 18, 9); c.fill(); c.fillStyle = '#fff'; c.fillText(TJ_RIDES[w].name, 0, ny + .5); c.restore();
 }
 
 function tjObstacle(c, o, S, W, world, t) {
@@ -4471,7 +4488,7 @@ function tjFinger(ch) {
 }
 
 // ─── 6. Oberfläche ─────────────────────────────────────────────────────────
-const TJ_VERSION = '52';
+const TJ_VERSION = '53';
 const TJ_CSS = `
 :host{all:initial}
 *{box-sizing:border-box;min-width:0}
@@ -4767,7 +4784,7 @@ function tjOpen(opt) {
     }
     function wardrobe(zurueck = menu) {
         let tryOn = null, meldung = '';         // tryOn: Teil, das gerade nur anprobiert wird
-        dialog(`<h2>Garderobe</h2><p>Neue Teile gibt es für ein Tor mit 100 % oder für ${PRICE} Punkte. Wer ein ganzes Set trägt, bekommt den <b>Umhang</b> und im passenden Level mit 100 % einen <b>Begleiter</b>.</p>
+        dialog(`<h2>Garderobe</h2><p>Neue Teile gibt es für ein Tor mit 100 % oder für ${PRICE} Punkte. Wer ein ganzes Set trägt, bekommt den <b>Umhang</b> und im passenden Level einen <b>Begleiter</b>, wenn an einem Tor die Mindestanschläge fehlerfrei sind.</p>
           <div class="ward"><div><canvas class="fig" id="wc" role="img" aria-label="Deine Figur"></canvas><div class="buy" id="buy" aria-live="polite"></div></div>
           <div class="album">${TJ_SETS.map((s, w) => `<div class="satz" style="--c:${TJ_COLORS[w][1]};--h:${TJ_COLORS[w][2]}"><div>${s.name}<small data-n="${w}"></small></div><div class="teile" role="group" aria-label="${s.name}">${TJ_SLOTS.map(([k]) => `<button data-k="${k}" data-w="${w}" title="${s[k]}"><canvas></canvas></button>`).join('')}</div></div>`).join('')}</div></div>
           <div class="row"><button class="go" id="go">Fertig (Eingabetaste)</button></div>`, '', zurueck);
@@ -4805,7 +4822,7 @@ function tjOpen(opt) {
         G.S = tjState(tjBuild(n, tjRand((Math.random() * 1e9) | 0))); G.S.run = false; G.parts = []; layers(); earned = 0; stats = { hit: 0, ok: 0, secs: 0, stars: [] }; checkpoint = { x: 60, y: 0 }; hud(true);
         dialog(`<h2>Level ${n}: ${I.name}</h2><div class="new"><b>Neu: ${I.neu}</b>${I.how}</div>
           <ul><li><b>${I.tasks} Schreibtore</b>, jeweils ${secsText(save.secs)} schreiben</li><li>Ein Tor öffnet sich ab <b>${goalOf(I)} Anschlägen</b>, davon mindestens <b>${I.acc} %</b> richtig</li></ul>
-          <div class="beute"><canvas id="bc" role="img" aria-label="Figur mit dem ganzen ${TJ_SETS[I.world].name}"></canvas><div><b>Hier zu holen: ${TJ_SETS[I.world].name}</b>${freeIn(I.world).length ? `Du hast ${6 - freeIn(I.world).length} von 6 Teilen. Ein Tor mit 100 % bringt dir ein neues.` : tjFullSet(save.wear) === I.world ? 'Du trägst das ganze Set! Schaffst du ein Tor mit 100 %, bekommst du für dieses Level einen Begleiter.' : 'Du hast das ganze Set! Zieh es in der Garderobe an: Mit 100 % bekommst du dann einen Begleiter für dieses Level.'}<div class="teile">${TJ_SLOTS.map(([k]) => `<span><canvas data-t="${k}"></canvas></span>`).join('')}</div></div></div>
+          <div class="beute"><canvas id="bc" role="img" aria-label="Figur mit dem ganzen ${TJ_SETS[I.world].name}"></canvas><div><b>Hier zu holen: ${TJ_SETS[I.world].name}</b>${freeIn(I.world).length ? `Du hast ${6 - freeIn(I.world).length} von 6 Teilen. Ein Tor mit 100 % bringt dir ein neues.` : tjFullSet(save.wear) === I.world ? `Du trägst das ganze Set! Sind an einem Tor die ersten ${goalOf(I)} Anschläge fehlerfrei, begleitet dich in diesem Level ${TJ_RIDES[I.world].wer}.` : `Du hast das ganze Set! Zieh es in der Garderobe an: Sind dann an einem Tor die ersten ${goalOf(I)} Anschläge fehlerfrei, begleitet dich ${TJ_RIDES[I.world].wer}.`}<div class="teile">${TJ_SLOTS.map(([k]) => `<span><canvas data-t="${k}"></canvas></span>`).join('')}</div></div></div>
           ${STEUER || '<div class="keys"><span><kbd>↑</kbd> <kbd>Leertaste</kbd> <kbd>J</kbd> springen</span><span><kbd>↓</kbd> <kbd>F</kbd> ducken</span><span><kbd>P</kbd> Pause</span></div>'}
           <div class="row"><button class="go" id="go">Los (Eingabetaste)</button><button class="alt" id="mn">Zur Auswahl</button></div>`, 's', start, 250);
         portrait = { cv: $('bc'), wear: wunsch(I.world), zoom: zoomTo($('bc')), strahl: I.world };
@@ -4901,7 +4918,7 @@ function tjOpen(opt) {
         G.tap = 1;
         if (!good) { if (!task.bad) { task.bad = true; task.errs.add(task.pos); tone(150, .12, 'sawtooth', .05); if (opt.onKey && want !== ' ') opt.onKey(want, true); } drawText(); return; }
         if (opt.onKey && want !== ' ' && !task.bad) opt.onKey(want, false);
-        task.hit++; if (!task.bad) task.ok++; task.bad = false; task.pos++; tone(620 + task.pos * 6, .04, 'triangle', .04);
+        task.hit++; if (!task.bad) task.ok++; task.bad = false; if (task.hit === task.goal) task.sauber = task.ok === task.hit; task.pos++; tone(620 + task.pos * 6, .04, 'triangle', .04);
         if (task.pos >= s.length) { task.line = task.after; task.after = task.next(); task.pos = 0; task.errs.clear(); }
         drawText(); meta();
     }
@@ -4913,23 +4930,24 @@ function tjOpen(opt) {
         if (pass) {
             const schreib = Math.round(T.hit * FAKTOR), plus = schreib + st * 100; stats.stars.push(st); earn(plus); const heart = S.hearts < 3; if (heart) S.hearts++; hud(); jingle([523, 659, 784, 1047].slice(0, 1 + st));
             const w = S.L.info.world, perfect = T.ok === T.hit, free = freeIn(w).length, herz = heart ? ' Du bekommst ein Herz zurück.' : '';
-            // Ganzes Set gesammelt, im passenden Level angezogen und fehlerfrei: Begleiter bis zum Levelende.
+            // Ganzes Set gesammelt, im passenden Level angezogen und bis zur Mindestanschlagzahl fehlerfrei (task.sauber):
+            // Begleiter bis zum Levelende. Fehler danach schaden nicht mehr.
             // Ohne angezogenes Set oder mit Begleiter gibt es stattdessen 200 Punkte.
-            const ritt = perfect && !free && tjFullSet(save.wear) === w && S.ride === undefined;
+            const ritt = T.sauber && !free && tjFullSet(save.wear) === w && S.ride === undefined;
             if (perfect && !free && !ritt) earn(200);
             bank(); hud();
             const head = `<div class="top2"><h2>Tor ${T.nr + 1} ist offen</h2><div class="stars" role="img" aria-label="${st} von 3 Sternen">${tjStars(st)}</div></div>${res}<p class="pt">+${plus} Punkte: ${T.hit} Anschläge × ${String(FAKTOR).replace('.', ',')} = ${schreib}, dazu ${st * 100} für ${st === 1 ? 'den Stern' : 'die Sterne'}</p>`;
             if (ritt) {
-                const R = TJ_RIDES[w], los = () => { S.ride = w; S.vy = 0; S.plat = null; openGate(); puff(26, TJ_COLORS[w][3], S.x, S.y - 30, 240); toast(R.name + ' für dieses Level!'); toastT = 2.2; };
-                dialog(`${head}<div class="new keep"><b>Fehlerfrei im ganzen ${TJ_SETS[w].name}!</b>${R.satz}, bis dieses Level zu Ende ist.${herz}
-                  <canvas id="rc" class="ritt" role="img" aria-label="${R.name}"></canvas><p style="margin:8px 0 0">${tjFlies(w) ? `<b>${touch ? 'Rechts halten' : 'Springen halten'}</b>: steigen. <b>Loslassen</b>: sinken. ` : 'Stufen schafft ihr von allein, über Löcher musst du springen. '}Monster und Hindernisse räumt ihr aus dem Weg. Und nur mit ${['ihm', 'ihm', 'ihm', 'ihm', 'ihm', 'ihr'][w]} erreichst du die leuchtenden ${['Blätter', 'Sterne', 'Sheriffsterne', 'Schneeflocken', 'Flammen', 'Planeten'][w]} hoch oben: je 20 Punkte.</p></div>
+                const R = TJ_RIDES[w], los = () => { S.ride = w; S.vy = 0; S.plat = null; openGate(); puff(26, TJ_COLORS[w][3], S.x, S.y - 30, 240); toast(R.name + ' begleitet dich!'); toastT = 2.2; };
+                dialog(`${head}<div class="new keep"><b>${perfect ? 'Fehlerfrei' : 'Mindestanschläge fehlerfrei'} im ganzen ${TJ_SETS[w].name}!</b>${R.satz}, bis dieses Level zu Ende ist.${herz}
+                  <canvas id="rc" class="ritt" role="img" aria-label="Deine Figur mit ${R.mit}"></canvas><p style="margin:8px 0 0">${tjFlies(w) ? `<b>${touch ? 'Rechts halten' : 'Springen halten'}</b>: steigen. <b>Loslassen</b>: sinken. ` : 'Stufen schafft ihr von allein, über Löcher musst du springen. '}Monster und Hindernisse räumt ihr aus dem Weg. Und nur mit ${R.name} erreichst du die leuchtenden ${['Blätter', 'Sterne', 'Sheriffsterne', 'Schneeflocken', 'Flammen', 'Planeten'][w]} hoch oben: je 20 Punkte.</p></div>
                   <div class="row"><button class="go" id="go">Losreiten (Eingabetaste)</button></div>`.replace('Losreiten', tjFlies(w) ? 'Losfliegen' : 'Losreiten'), '', los, 900);
                 $('card').classList.add('keep');
-                portrait = { cv: $('rc'), wear: save.wear, zoom: $('rc').clientHeight / 142, strahl: w, ride: w }; on('go', los); jingle([523, 659, 784, 1047, 1319, 1568]); return;
+                portrait = { cv: $('rc'), wear: save.wear, zoom: $('rc').clientHeight / 158, strahl: w, ride: w }; on('go', los); jingle([523, 659, 784, 1047, 1319, 1568]); return;
             }
             const card = wait => {
                 const kann = free && score >= PRICE;
-                dialog(`${head}<p>${perfect ? `Fehlerfrei! Dafür gibt es 200 Punkte extra.${S.ride === undefined ? ` Zieh das ganze ${TJ_SETS[w].name} an, dann wartet hier beim nächsten Mal eine Überraschung.` : ''}` : st === 3 ? `Mit 100 % darfst du dir ein Teil aus dem ${TJ_SETS[w].name} aussuchen.` : `Für ${st === 1 ? '2 Sterne brauchst du 95 %' : '3 Sterne brauchst du 98 %'} richtig.`}${herz}</p><p>${konto()}</p>
+                dialog(`${head}<p>${perfect ? `Fehlerfrei! Dafür gibt es 200 Punkte extra.${S.ride === undefined ? ` Zieh das ganze ${TJ_SETS[w].name} an, dann wartet hier beim nächsten Mal eine Überraschung.` : ''}` : !free && S.ride === undefined ? `Sind die ersten ${T.goal} Anschläge fehlerfrei${tjFullSet(save.wear) === w ? '' : ' und trägst du das ganze ' + TJ_SETS[w].name}, begleitet dich ${TJ_RIDES[w].wer}.` : st === 3 ? `Mit 100 % darfst du dir ein Teil aus dem ${TJ_SETS[w].name} aussuchen.` : `Für ${st === 1 ? '2 Sterne brauchst du 95 %' : '3 Sterne brauchst du 98 %'} richtig.`}${herz}</p><p>${konto()}</p>
                   <div class="row"><button class="go" id="go">Weiterlaufen (Eingabetaste)</button>${kann ? `<button class="alt" id="tl">Teil aussuchen (${PRICE} Punkte)</button>` : ''}</div>`, 's', openGate, wait);
                 on('go', openGate); on('tl', () => choose(w, '', '', openGate, card));
             };
