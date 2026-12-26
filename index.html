@@ -755,7 +755,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
 
         </select>
     </div>
-    <canvas id="figurBild" class="hidden" role="img" aria-label="Deine Figur aus dem Spiel TastenJump" title="Deine Figur aus TastenJump"></canvas>
+    <canvas id="figurBild" class="hidden" role="img" aria-label="Tasti aus dem Spiel TastenJump" title="Tasti aus TastenJump"></canvas>
 </header>
 
 <div id="main-wrapper">
@@ -947,7 +947,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
                     <input type="checkbox" id="toggleKeyboard" checked> Tastatur (Bild) anzeigen
                 </label>
                 <label for="toggleFigur" class="small" id="labelToggleFigur">
-                    <input type="checkbox" id="toggleFigur" checked> Spielfigur anzeigen
+                    <input type="checkbox" id="toggleFigur" checked> Spielfigur Tasti anzeigen
                 </label>
                 </div>
                 <label for="toggleInteractive" class="small" id="labelToggleInteractive">
@@ -1058,7 +1058,7 @@ body.ln-locked #printBtn{animation:print-pulse .9s ease-in-out infinite alternat
             <button id="clearHistoryBtn" style="font-size:0.85rem;padding:6px 10px;">Verlauf löschen</button>
             <ul id="historyList"></ul>
         </div>
-        <div id="version">Version 55 · 26.12.2026</div>
+        <div id="version">Version 56 · 26.12.2026</div>
     </div>
 </div>
 
@@ -4530,7 +4530,7 @@ function tjScene(G) {
         if (o.hit) { const q = o.dead; c.translate(q * 460, -q * 560 + q * q * 900); c.rotate(q * 7); c.globalAlpha = Math.max(0, 1 - q * 1.4); }
         tjObstacle(c, o.hit ? { ...o, dead: 0 } : o, S, Q, world, t); c.restore(); }
     // Figur
-    if (S.inv <= 0 || Math.floor(t * 14) % 2 || !S.run) {
+    if (G.mode !== 'menu' && (S.inv <= 0 || Math.floor(t * 14) % 2 || !S.run)) {
         c.save(); c.translate(S.x, S.y + (S.on && !S.plat ? 3 : 0));
 const pose = { t, on: S.on, duck: S.duck, vy: S.vy, run: S.v > 20, letter: G.heroLetter, mood: S.inv > 1.1 ? 'ouch' : '', typing: G.mode === 'task' ? G.tap : undefined, wear: G.wear };
         if (S.ride !== undefined) tjRider(c, S.ride, pose); else tjHero(c, pose);
@@ -4559,7 +4559,7 @@ function tjFinger(ch) {
 }
 
 // ─── 6. Oberfläche ─────────────────────────────────────────────────────────
-const TJ_VERSION = '55';
+const TJ_VERSION = '56';
 const TJ_CSS = `
 :host{all:initial}
 *{box-sizing:border-box;min-width:0}
@@ -4602,6 +4602,10 @@ p{margin:8px 0 0}
 .alt{border:3px solid #221a45;background:#fff;font-weight:700;border-radius:14px;padding:11px 18px;box-shadow:0 5px 0 #221a45}
 .alt:hover{background:#ffeeb0}
 .row{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:18px}
+.start{display:grid;grid-template-columns:minmax(0,1fr) 226px;gap:18px;align-items:center}.wer{order:2}
+.wer canvas{position:static;display:block;width:100%;height:196px;border:3px solid #221a45;border-radius:16px}.wer p{margin:6px 0 0;text-align:center;font-size:15px;line-height:1.25}
+.zieh{display:grid;grid-template-columns:200px minmax(0,1fr);gap:18px;align-items:center;margin-top:14px}.zieh>canvas{position:static;display:block;width:100%;height:200px;border:3px solid #221a45;border-radius:16px}
+.zieh ul{margin:8px 0 0;padding-left:20px}
 .card .row{position:sticky;bottom:-23px;background:#fffdf6;margin:12px -8px -14px;padding:10px 8px 18px;z-index:1}
 .set{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 18px;margin-top:16px;align-items:end}
 label{display:block;font-weight:700;font-size:15px;margin-bottom:5px}
@@ -4702,7 +4706,7 @@ ul{margin:12px 0 0;padding:0;list-style:none;display:grid;gap:6px}
 .touchui .card .go,.touchui .card .alt{font-size:16px;padding:9px 13px}
 .touchui.dlg .track{display:none}
 .touchui #bk,.touchui .row .src{display:none}
-@media(max-width:640px){.gear{grid-template-columns:repeat(3,minmax(0,1fr))}.ward{grid-template-columns:minmax(0,1fr)}.ward canvas.fig{width:150px;height:150px;margin:auto}.satz{grid-template-columns:minmax(0,1fr);gap:3px;padding:4px 6px 6px;background:linear-gradient(var(--c) 27px,#fff 27px)}.satz>div:first-child{display:flex;justify-content:space-between;padding:1px 3px 3px}.satz>div:first-child small{margin:0}.teile button{height:46px}.beute{grid-template-columns:104px minmax(0,1fr);gap:10px}.beute>canvas{height:120px}.pick{grid-template-columns:minmax(0,1fr)}.pick>canvas{width:170px;height:150px;justify-self:center}.lv{grid-template-columns:repeat(3,minmax(0,1fr))}.card{padding:18px}.set{grid-template-columns:minmax(0,1fr)}.seg{width:max-content}}
+@media(max-width:640px){.start{grid-template-columns:minmax(0,1fr)}.wer{order:0}.wer canvas{height:170px}.zieh{grid-template-columns:130px minmax(0,1fr);gap:12px}.zieh>canvas{height:160px}.gear{grid-template-columns:repeat(3,minmax(0,1fr))}.ward{grid-template-columns:minmax(0,1fr)}.ward canvas.fig{width:150px;height:150px;margin:auto}.satz{grid-template-columns:minmax(0,1fr);gap:3px;padding:4px 6px 6px;background:linear-gradient(var(--c) 27px,#fff 27px)}.satz>div:first-child{display:flex;justify-content:space-between;padding:1px 3px 3px}.satz>div:first-child small{margin:0}.teile button{height:46px}.beute{grid-template-columns:104px minmax(0,1fr);gap:10px}.beute>canvas{height:120px}.pick{grid-template-columns:minmax(0,1fr)}.pick>canvas{width:170px;height:150px;justify-self:center}.lv{grid-template-columns:repeat(3,minmax(0,1fr))}.card{padding:18px}.set{grid-template-columns:minmax(0,1fr)}.seg{width:max-content}}
 @media(max-width:640px){.ritt{height:150px}.keep .res{display:none}.keep .pick{grid-template-columns:118px minmax(0,1fr);gap:10px;margin-top:10px}.keep .pick>canvas{width:118px;height:auto;min-height:150px}.pick .gear{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.pick .gear canvas{height:38px}.pick .gear button{padding:2px 1px 4px;font-size:12px}.pick .gear button span{hyphens:auto;overflow-wrap:anywhere}.new.keep{padding:10px 12px}.touchui .pick .gear kbd{display:none}}
 @media(max-width:780px){.track{order:9;flex-basis:100%}.pill{font-size:15px;padding:4px 9px}.hud{gap:8px;padding-inline:10px}.hearts svg{width:20px}}
 @media(max-width:430px){.ic{width:36px}.btns{gap:5px}.pill{font-size:13px;padding:4px 7px;gap:4px}.hearts svg{width:16px}.hud{gap:6px}}
@@ -4827,11 +4831,11 @@ function tjOpen(opt) {
         G.mode = 'menu'; typing(); panel(false); save.points = score; applyTexts(); attract(); hud();
         const names = Object.keys(opt.lessons), reached = +tjReached(save);      // alle erreichten Level sind wählbar, auch über 7 hinaus
         const src = texts.allowed ? `Geschrieben wird vor allem aus <b>${tjEsc(key)}</b>${texts.focus.length ? ' (neu dort: <b>' + tjEsc(texts.focus.join(' ')) + '</b>)' : ''}, dazu Wörter mit allen Tasten, die bis dahin dran waren.` : `Geschrieben wird der Text aus <b>${tjEsc(key)}</b>.`;
-        dialog(`<h1>TastenJump <small class="ver">Version ${TJ_VERSION}</small></h1><p>Lauf los, spring über Monster und Stufen, und schreib die Tore auf.</p>
+        dialog(`<div class="start"><div class="wer"><canvas id="mc" role="img"></canvas><p id="mt"></p></div><div><h1>TastenJump <small class="ver">Version ${TJ_VERSION}</small></h1><p>Lauf los, spring über Monster und Stufen, und schreib die Tore auf.</p>
           <div class="set"><div><label for="les">Übung</label>
           <select id="les">${opt.custom ? `<option value="${tjEsc(opt.custom.name)}"${key === opt.custom.name ? ' selected' : ''}>${tjEsc(opt.custom.name)}</option>` : ''}${names.map(k => `<option${k === key ? ' selected' : ''}>${tjEsc(k)}</option>`).join('')}</select></div>
           <div><label id="zl">Schreibzeit je Tor</label><div class="seg" role="group" aria-labelledby="zl">${[[30, '30 s'], [60, '1 Min.'], [120, '2 Min.']].map(([s, t]) => `<button data-s="${s}" aria-pressed="${save.secs === s}">${t}</button>`).join('')}</div></div></div>
-          <div class="src">${src}</div>
+          <div class="src">${src}</div></div></div>
           <div class="lv">${Array.from({ length: Math.ceil(reached / 7) * 7 }, (_, i) => { const n = i + 1, l = TJ_LEVELS[i % 7], W = TJ_WORLDS[i % 7], lock = n > reached; return `<button data-l="${n}" class="${lock ? 'lock' : ''}" aria-pressed="${n === chosen}" ${lock ? 'aria-disabled="true" title="Schaffe zuerst Level ' + i + '"' : ''}><i style="background:linear-gradient(${W.sky[0]} 20%,${W.side} 21%,${W.key})">${n}</i><span lang="de">${l.name}</span><small>${lock ? '' : '★'.repeat(save.stars[n] || 0)}</small></button>`; }).join('')}</div>
           ${STEUER || '<div class="keys"><span><kbd>↑</kbd> oder <kbd>Leertaste</kbd> oder <kbd>J</kbd> springen</span><span><kbd>↓</kbd> oder <kbd>F</kbd> ducken</span><span><kbd>P</kbd> Pause</span></div>'}
           <div class="row">${parked ? `<button class="go" id="weiter">Level ${parked.level} weiterspielen</button>` : ''}<button class="${parked ? 'alt' : 'go'}" id="go">Level ${chosen} ${parked && parked.level === chosen ? 'neu ' : ''}starten</button>${opt.embedded ? '<button class="alt" id="bk">Zurück zu den Übungen</button>' : ''}<button class="alt" id="wd">Garderobe${touch ? '' : ` (${owned()} von ${TEILE})`}</button><span class="src" style="margin:0"><b>${score}</b> Punkte auf dem Konto</span></div>`, '', () => parked ? unpark() : intro(chosen));
@@ -4839,10 +4843,17 @@ function tjOpen(opt) {
         $('les').addEventListener('change', e => { key = e.target.value; store(); menu(); $('les').focus(); });
         root.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => { save.secs = +b.dataset.s; store(); root.querySelectorAll('.seg button').forEach(x => x.setAttribute('aria-pressed', x === b)); }));
         // Umschalttaste + Klick öffnet auch gesperrte Level (für Lehrkräfte)
-        root.querySelectorAll('.lv button').forEach(b => b.addEventListener('click', e => { const n = +b.dataset.l; if (n > reached && !e.shiftKey) return; chosen = n; root.querySelectorAll('.lv button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('go').textContent = `Level ${n} ${parked && parked.level === n ? 'neu ' : ''}starten`; attract(); if (e.detail) $('card').focus({ preventScroll: true }); }));
-        on('go', () => intro(chosen)); on('bk', close); on('wd', () => wardrobe());
+        root.querySelectorAll('.lv button').forEach(b => b.addEventListener('click', e => { const n = +b.dataset.l; if (n > reached && !e.shiftKey) return; chosen = n; root.querySelectorAll('.lv button').forEach(x => x.setAttribute('aria-pressed', x === b)); $('go').textContent = `Level ${n} ${parked && parked.level === n ? 'neu ' : ''}starten`; attract(); zeigTasti(); if (e.detail) $('card').focus({ preventScroll: true }); }));
+        on('go', () => intro(chosen)); on('bk', close); on('wd', () => wardrobe()); zeigTasti();
         const lv = root.querySelector('.lv'), da = lv.querySelector('[aria-pressed=true]'); if (da) lv.scrollTop = da.offsetTop - 60;
         store();
+    }
+    // Tasti in der Levelauswahl: ganz zu sehen, mit dem Begleiter der gewählten Welt, sobald deren Set komplett ist
+    function zeigTasti() {
+        const cv = $('mc'), w = (chosen - 1) % TJ_LEVELS.length, fehlt = freeIn(w).length, ride = fehlt ? undefined : w;
+        portrait = { cv, wear: save.wear, strahl: w, ride, zoom: fehlt ? zoomTo(cv) * .88 : Math.min(cv.clientHeight / 168, cv.clientWidth / 196) };
+        cv.setAttribute('aria-label', 'Tasti' + (fehlt ? '' : ' mit ' + TJ_RIDES[w].mit));
+        $('mt').innerHTML = fehlt ? `<b>Tasti</b>: noch ${fehlt === 1 ? '1 Teil' : fehlt + ' Teile'} bis ${TJ_RIDES[w].name}` : `<b>Tasti</b> und <b>${TJ_RIDES[w].name}</b>`;
     }
     // ── Garderobe: Sammelalbum mit sieben Sets, fehlende Teile als Schattenriss ──
     const zoomTo = cv => Math.min(cv.clientHeight / 116, cv.clientWidth / 104);
@@ -4855,8 +4866,8 @@ function tjOpen(opt) {
     }
     function wardrobe(zurueck = menu) {
         let tryOn = null, meldung = '';         // tryOn: Teil, das gerade nur anprobiert wird
-        dialog(`<h2>Garderobe</h2><p>Neue Teile gibt es für ein Tor mit 100 % oder für ${PRICE} Punkte. Wer ein ganzes Set trägt, bekommt den <b>Umhang</b> und im passenden Level einen <b>Begleiter</b>, wenn an einem Tor die Mindestanschläge fehlerfrei sind.</p>
-          <div class="ward"><div><canvas class="fig" id="wc" role="img" aria-label="Deine Figur"></canvas><div class="buy" id="buy" aria-live="polite"></div></div>
+        dialog(`<h2>Tastis Garderobe</h2><p>Neue Teile gibt es für ein Tor mit 100 % oder für ${PRICE} Punkte. Wer ein ganzes Set trägt, bekommt den <b>Umhang</b> und im passenden Level einen <b>Begleiter</b>, wenn an einem Tor die Mindestanschläge fehlerfrei sind.</p>
+          <div class="ward"><div><canvas class="fig" id="wc" role="img" aria-label="Tasti"></canvas><div class="buy" id="buy" aria-live="polite"></div></div>
           <div class="album">${TJ_SETS.map((s, w) => `<div class="satz" style="--c:${TJ_COLORS[w][1]};--h:${TJ_COLORS[w][2]}"><div>${s.name}<small data-n="${w}"></small></div><div class="teile" role="group" aria-label="${s.name}">${TJ_SLOTS.map(([k]) => `<button data-k="${k}" data-w="${w}" title="${s[k]}"><canvas></canvas></button>`).join('')}</div></div>`).join('')}</div></div>
           <div class="row"><button class="go" id="go">Fertig (Eingabetaste)</button></div>`, '', zurueck);
         const alle = [...root.querySelectorAll('.teile button')];
@@ -4888,12 +4899,25 @@ function tjOpen(opt) {
     }
     const secsText = s => s === 30 ? '30 Sekunden' : s === 60 ? '1 Minute' : '2 Minuten';
     const goalOf = I => Math.max(5, Math.round(I.goal * save.secs / 60));
+    // Vor dem Level: Soll Tasti die schon verdienten Teile dieser Welt anziehen? Andere Kleidung bleibt, wo es noch kein passendes Teil gibt.
+    let bleibt = 0;             // Level, für das zuletzt „so bleiben“ gewählt wurde: dort nicht noch einmal fragen
+    function umziehen(n, I, neu) {
+        const satz = TJ_SETS[I.world], wear = { ...save.wear, ...Object.fromEntries(neu.map(k => [k, I.world])) }, ganz = tjFullSet(wear) >= 0;
+        const ja = () => { Object.assign(save.wear, wear); store(); jingle(ganz ? [523, 659, 784, 1047] : [659, 784]); intro(n); };
+        dialog(`<h2>Level ${n}: ${I.name}</h2>
+          <div class="zieh"><canvas id="zc" role="img" aria-label="Tasti in der Kleidung für ${I.name}"></canvas><div><b style="font-size:19px">Soll Tasti sich für diese Welt umziehen?</b>
+          <ul>${neu.map(k => `<li>${satz[k]}</li>`).join('')}</ul>${ganz ? `<p style="margin:8px 0 0">Damit trägt Tasti das ganze ${satz.name}.</p>` : ''}</div></div>
+          <div class="row"><button class="go" id="go">Ja, umziehen (Eingabetaste)</button><button class="alt" id="nein">Nein, so bleiben</button></div>`, 's', ja, 250);
+        portrait = { cv: $('zc'), wear, zoom: zoomTo($('zc')) * .88, strahl: I.world };
+        on('go', ja); on('nein', () => { bleibt = n; intro(n); });
+    }
     function intro(n) {
-        level = n; const I = tjLevelInfo(n); G.mode = 'intro';
+        level = n; const I = tjLevelInfo(n), neu = TJ_SLOTS.map(([k]) => k).filter(k => save.gear[k].includes(I.world) && save.wear[k] !== I.world); G.mode = 'intro';
         G.S = tjState(tjBuild(n, tjRand((Math.random() * 1e9) | 0))); G.S.run = false; G.parts = []; layers(); earned = 0; stats = { hit: 0, ok: 0, secs: 0, stars: [] }; checkpoint = { x: 60, y: 0 }; hud(true);
+        if (neu.length && bleibt !== n) return umziehen(n, I, neu);
         dialog(`<h2>Level ${n}: ${I.name}</h2><div class="new"><b>Neu: ${I.neu}</b>${I.how}</div>
           <ul><li><b>${I.tasks} Schreibtore</b>, jeweils ${secsText(save.secs)} schreiben</li><li>Ein Tor öffnet sich ab <b>${goalOf(I)} Anschlägen</b>, davon mindestens <b>${I.acc} %</b> richtig</li></ul>
-          <div class="beute"><canvas id="bc" role="img" aria-label="Figur mit dem ganzen ${TJ_SETS[I.world].name}"></canvas><div><b>Hier zu holen: ${TJ_SETS[I.world].name}</b>${freeIn(I.world).length ? `Du hast ${6 - freeIn(I.world).length} von 6 Teilen. Ein Tor mit 100 % bringt dir ein neues.` : tjFullSet(save.wear) === I.world ? `Du trägst das ganze Set! Sind an einem Tor die ersten ${goalOf(I)} Anschläge fehlerfrei, begleitet dich in diesem Level ${TJ_RIDES[I.world].wer}.` : `Du hast das ganze Set! Zieh es in der Garderobe an: Sind dann an einem Tor die ersten ${goalOf(I)} Anschläge fehlerfrei, begleitet dich ${TJ_RIDES[I.world].wer}.`}<div class="teile">${TJ_SLOTS.map(([k]) => `<span><canvas data-t="${k}"></canvas></span>`).join('')}</div></div></div>
+          <div class="beute"><canvas id="bc" role="img" aria-label="Tasti mit dem ganzen ${TJ_SETS[I.world].name}"></canvas><div><b>Hier zu holen: ${TJ_SETS[I.world].name}</b>${freeIn(I.world).length ? `Du hast ${6 - freeIn(I.world).length} von 6 Teilen. Ein Tor mit 100 % bringt dir ein neues.` : tjFullSet(save.wear) === I.world ? `Tasti trägt das ganze Set! Sind an einem Tor die ersten ${goalOf(I)} Anschläge fehlerfrei, begleitet dich in diesem Level ${TJ_RIDES[I.world].wer}.` : `Du hast das ganze Set! Zieh es in der Garderobe an: Sind dann an einem Tor die ersten ${goalOf(I)} Anschläge fehlerfrei, begleitet dich ${TJ_RIDES[I.world].wer}.`}<div class="teile">${TJ_SLOTS.map(([k]) => `<span><canvas data-t="${k}"></canvas></span>`).join('')}</div></div></div>
           ${STEUER || '<div class="keys"><span><kbd>↑</kbd> <kbd>Leertaste</kbd> <kbd>J</kbd> springen</span><span><kbd>↓</kbd> <kbd>F</kbd> ducken</span><span><kbd>P</kbd> Pause</span></div>'}
           <div class="row"><button class="go" id="go">Los (Eingabetaste)</button><button class="alt" id="mn">Zur Auswahl</button></div>`, 's', start, 250);
         portrait = { cv: $('bc'), wear: wunsch(I.world), zoom: zoomTo($('bc')), strahl: I.world };
@@ -5012,7 +5036,7 @@ function tjOpen(opt) {
             if (ritt) {
                 const R = TJ_RIDES[w], los = () => { S.ride = w; S.vy = 0; S.plat = null; openGate(); puff(26, TJ_COLORS[w][3], S.x, S.y - 30, 240); toast(R.name + ' begleitet dich!'); toastT = 2.2; };
                 dialog(`${head}<div class="new keep"><b>${perfect ? 'Fehlerfrei' : 'Mindestanschläge fehlerfrei'} im ganzen ${TJ_SETS[w].name}!</b>${R.satz}, bis dieses Level zu Ende ist.${herz}
-                  <canvas id="rc" class="ritt" role="img" aria-label="Deine Figur mit ${R.mit}"></canvas><p style="margin:8px 0 0">${tjFlies(w) ? `<b>${touch ? 'Rechts halten' : 'Springen halten'}</b>: steigen. <b>Loslassen</b>: sinken. ` : 'Stufen schafft ihr von allein, über Löcher musst du springen. '}Monster und Hindernisse räumt ihr aus dem Weg. Und nur mit ${R.name} erreichst du die leuchtenden ${['Blätter', 'Sterne', 'Sheriffsterne', 'Schneeflocken', 'Flammen', 'Planeten', 'Herzen'][w]} hoch oben: je 20 Punkte.</p></div>
+                  <canvas id="rc" class="ritt" role="img" aria-label="Tasti mit ${R.mit}"></canvas><p style="margin:8px 0 0">${tjFlies(w) ? `<b>${touch ? 'Rechts halten' : 'Springen halten'}</b>: steigen. <b>Loslassen</b>: sinken. ` : 'Stufen schafft ihr von allein, über Löcher musst du springen. '}Monster und Hindernisse räumt ihr aus dem Weg. Und nur mit ${R.name} erreichst du die leuchtenden ${['Blätter', 'Sterne', 'Sheriffsterne', 'Schneeflocken', 'Flammen', 'Planeten', 'Herzen'][w]} hoch oben: je 20 Punkte.</p></div>
                   <div class="row"><button class="go" id="go">Losreiten (Eingabetaste)</button></div>`.replace('Losreiten', tjFlies(w) ? 'Losfliegen' : 'Losreiten'), '', los, 900);
                 $('card').classList.add('keep');
                 portrait = { cv: $('rc'), wear: save.wear, zoom: $('rc').clientHeight / 168, strahl: w, ride: w }; on('go', los); jingle([523, 659, 784, 1047, 1319, 1568]); return;
@@ -5037,7 +5061,7 @@ function tjOpen(opt) {
         const before = { ...save.wear }, satz = TJ_SETS[w]; let pick = null;
         const done = () => { if (!pick) return; if (back) score -= PRICE; const ganz = gewonnen(pick, w); bank(); hud(); next(); if (ganz) { toast(satz.name + ' komplett!'); toastT = 2.6; } };
         dialog(`${head}<div class="new keep" style="padding-bottom:16px"><b>${back ? '' : '100 %! '}Such dir ein Teil aus dem ${satz.name} aus</b>${touch ? 'Tippe auf ein Teil.' : 'Klick darauf oder drück <kbd>1</kbd> bis <kbd>6</kbd>.'} ${back ? `Es kostet ${PRICE} von deinen ${score} Punkten.` : 'Dieses Teil ist geschenkt.'}${herz}
-          <div class="pick"><canvas id="pc" role="img" aria-label="Vorschau deiner Figur"></canvas><div class="gear">${TJ_SLOTS.map(([k], i) => { const da = save.gear[k].includes(w); return `<button data-k="${k}" aria-pressed="false" ${da ? 'disabled title="Hast du schon"' : ''}><canvas></canvas><kbd>${i + 1}</kbd><span lang="de">${satz[k]}</span></button>`; }).join('')}</div></div></div>
+          <div class="pick"><canvas id="pc" role="img" aria-label="Vorschau von Tasti"></canvas><div class="gear">${TJ_SLOTS.map(([k], i) => { const da = save.gear[k].includes(w); return `<button data-k="${k}" aria-pressed="false" ${da ? 'disabled title="Hast du schon"' : ''}><canvas></canvas><kbd>${i + 1}</kbd><span lang="de">${satz[k]}</span></button>`; }).join('')}</div></div></div>
           <div class="row"><button class="go" id="fin2" disabled>${back ? `Für ${PRICE} Punkte nehmen` : 'Weiterlaufen'} (Eingabetaste)</button>${back ? '<button class="alt" id="nein">Doch nicht</button>' : ''}</div>`, '', done);
         $('card').classList.add('keep');
         const btn = [...root.querySelectorAll('.gear button')], big = $('pc');
@@ -5166,7 +5190,7 @@ function tjOpen(opt) {
         if (G.mode === 'run') { tjStep(G.S, inp, dt); inp.press = false; if (G.S.ev.length) events();
             // Schuhe hinterlassen eine Spur in der Art ihres Sets, das ganze Set eine dichtere
             const S = G.S, sh = save.wear.shoes, ganz = tjFullSet(save.wear) >= 0; G.spur = (G.spur || 0) - dt;
-            if (!calm && sh !== undefined && S.v > 100 && !(S.ride !== undefined && tjFlies(S.ride)) && (S.on || ganz) && G.spur <= 0) { G.spur = ganz ? .045 : .09; G.parts.push({ x: S.x - 16, y: S.y - 5 - Math.random() * (ganz ? 40 : 10), vx: -30 - Math.random() * 40, vy: -20 - Math.random() * 40, r: 2 + Math.random() * 2.4, e: sh, g: 40, l: .7, m: .7 }); }
+            if (!calm && G.mode !== 'menu' && sh !== undefined && S.v > 100 && !(S.ride !== undefined && tjFlies(S.ride)) && (S.on || ganz) && G.spur <= 0) { G.spur = ganz ? .045 : .09; G.parts.push({ x: S.x - 16, y: S.y - 5 - Math.random() * (ganz ? 40 : 10), vx: -30 - Math.random() * 40, vy: -20 - Math.random() * 40, r: 2 + Math.random() * 2.4, e: sh, g: 40, l: .7, m: .7 }); }
         }
         G.S.L.gates.forEach(g => { if (g.opening) g.open = Math.min(1, g.open + dt * 5); else if (G.mode === 'task' && task && !g.done && g === G.S.L.gates[task.nr]) { const z = Math.min(1, task.hit / task.goal) * .55; g.open += (z - g.open) * Math.min(1, dt * 8); } else if (!g.done && G.mode === 'taskEnd' && !g.done) g.open += (0.55 * (stats.stars.length > G.S.L.gates.indexOf(g)) - g.open) * dt * 5; });
         G.parts = G.parts.filter(p => { p.l -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += (p.g ?? 500) * dt; return p.l > 0; });
